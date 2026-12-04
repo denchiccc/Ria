@@ -1,0 +1,1 @@
+export const LIMITS = Object.freeze({ modelBytes: 64 * 1024 ** 2, textureBytes: 12 * 1024 ** 2, texturePixels: 4096 ** 2, textureSide: 2048, projectTextureBytes: 128 * 1024 ** 2, projectTextures: 200, projects: 50, storageBytes: 1024 ** 3, savedProjects: 200, dailyUploadBytes: 512 * 1024 ** 2, totalStorageBytes: 16 * 1024 ** 3, minimumFreeBytes: 10 * 1024 ** 3 });

@@ -1,0 +1,28 @@
+.survey-plan-svg { display:block; width:100%; min-height:180px; background:#f2f5ef; border-radius:12px; }
+.survey-plan-room { fill:#e2eade; }
+.survey-plan-obstacle { fill:#d5c7a4; stroke:#877651; stroke-width:2; }
+.survey-plan-wall { cursor:pointer; }
+.survey-plan-target { stroke:transparent; stroke-width:24; }
+.survey-plan-wall-line { stroke:#44665a; stroke-width:4; stroke-linecap:round; pointer-events:none; }
+.survey-plan-wall:is(:hover,:focus-visible,.is-selected) .survey-plan-wall-line { stroke:#ac6b24; stroke-width:6; }
+.survey-plan-opening { stroke:#f5f6ef; stroke-width:5; stroke-dasharray:3 4; pointer-events:none; }
+.survey-plan-point { fill:#fff; stroke:#325a4c; stroke-width:2; }
+.survey-plan-point.is-interior { fill:#f7d79d; }
+.survey-plan-label { fill:#244437; paint-order:stroke; stroke:#f2f5ef; stroke-width:4; stroke-linejoin:round; font-size:13px; pointer-events:none; }
+.survey-3d-stage { position:relative; display:grid; place-items:center; height:clamp(270px,54vh,590px); overflow:hidden; border-radius:12px; background:#f1f2ed; }
+.survey-3d-stage canvas { position:absolute; inset:0; display:block; width:100%; height:100%; touch-action:none; }
+.survey-photo-controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin:10px 0; }
+.survey-photo-controls label { display:flex; align-items:center; gap:6px; min-height:44px; cursor:pointer; }
+.survey-photo-controls input { accent-color:#2e594a; }
+.survey-photo-status { color:#4b6256; font-size:.87rem; margin:4px 0; }
+.survey-photo-stage { position:relative; margin:14px auto; max-width:620px; }
+.survey-photo-stage img { display:block; width:100%; height:auto; border-radius:8px; }
+.survey-photo-stage svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.survey-photo-stage polygon { stroke:#ffda83; stroke-width:2; fill:#ffda8315; }
+.survey-photo-handle { width:44px; height:44px; display:grid; place-items:center; position:absolute; padding:0; background:transparent; border:0; transform:translate(-50%,-50%); touch-action:none; cursor:grab; }
+.survey-photo-handle::before { content:''; display:block; width:15px; height:15px; background:#ffda83; border:2px solid #25382c; border-radius:50%; }
+.survey-photo-handle:active { cursor:grabbing; }
+
+
+
+.survey-plan-angle { fill:none; stroke:#6b856f; stroke-width:1.4; pointer-events:none; }

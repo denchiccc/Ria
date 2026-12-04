@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+
+# Локальные пользовательские данные приложения
+# (модели, база каталога, настройки цен, логи, адрес туннеля)
+storage/models/
+storage/textures/*
+!storage/textures/README.txt
+storage/database.json
+storage/prices.json
+storage/*.log
+storage/*.tmp
+storage/tunnel_url.txt
+
+# Скачиваемые утилиты (cloudflared загружается скриптом online_cloudflare.bat)
+cloudflared.exe
+
+# Служебные файлы
+_cli_out*.txt
+_tmp_*.py
+.DS_Store
+Thumbs.db

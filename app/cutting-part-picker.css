@@ -1,0 +1,37 @@
+.cutting-pick-tools{
+  position:absolute;z-index:5;bottom:122px;left:50%;transform:translateX(-50%);
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 16px;
+  width:max-content;max-width:min(620px,calc(100% - 32px));padding:10px 12px;
+  background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;
+  box-shadow:0 6px 24px #213c2320
+}
+.cutting-pick-tools[hidden]{display:none}
+.cutting-pick-summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;line-height:1.5}
+.cutting-pick-summary strong{font-size:14px}
+.cutting-pick-summary span{color:var(--muted);font-size:13px;white-space:nowrap}
+.cutting-pick-actions{display:flex;align-items:center;gap:8px}
+.cutting-pick-actions .button{min-height:44px}
+.cutting-pick-actions [data-undo]{width:44px;padding:0;justify-content:center}
+.cutting-pick-actions [data-undo] svg{width:20px;height:20px}
+.cutting-pick-note{grid-column:1/-1;margin:0;color:var(--muted);font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.viewport.cutting-picking canvas{cursor:crosshair}
+.viewport.cutting-picking>:is(.shortcut-hints,.shortcut-feedback,.viewer-scroll-grip,.panel-selection-tools),
+.viewport.cutting-picking :is(.scene-note-markers,.scene-notes-visibility,.scene-notes-mobile-open,.scene-notes-toggle,.label-scan-open,.part-search-toggle,.model-tree,#viewer-snapshot){display:none!important}
+@media(max-width:900px){
+  .workspace>.viewport>.cutting-pick-tools{
+    position:relative;inset:auto;order:1;flex:none;width:100%;max-width:none;transform:none;
+    padding:8px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));
+    border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none
+  }
+  .workspace>.viewport.cutting-picking>.viewer-heading-tools{display:none!important}
+  .workspace>.viewport.cutting-picking>.zoom-tools:not([hidden]){
+    inset:12px auto auto max(12px,env(safe-area-inset-left))!important;
+    display:flex;flex-direction:row
+  }
+  .viewport.cutting-picking>.zoom-tools>span{display:none}
+}
+@media(max-width:510px){
+  .cutting-pick-tools{grid-template-columns:minmax(0,1fr)}
+  .cutting-pick-actions{grid-row:3;display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1fr)}
+  .cutting-pick-actions .button{justify-content:center;padding-inline:8px}
+}

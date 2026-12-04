@@ -1,0 +1,22 @@
+.admin-person-line{position:relative;display:block;min-width:0;border-radius:inherit}
+.admin-person-line .admin-person{min-width:0;width:100%;margin:0;padding:18px 64px 18px 18px;border:0;border-radius:inherit}
+.admin-user-star{position:absolute;top:8px;right:8px;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-width:44px;min-height:44px;margin:0;padding:0;border:0;border-radius:10px;background:transparent;color:#7b897e;cursor:pointer;touch-action:manipulation;transition:color .16s ease}
+.admin-user-star::before{content:"";position:absolute;inset:8px;border-radius:8px;background:transparent;transition:background .16s ease}
+.admin-user-star svg{position:relative;display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;transition:fill .16s ease}
+.admin-user-star[aria-pressed=true]{color:#997321}
+.admin-user-star[aria-pressed=true]::before{background:#fbf4e0}
+.admin-user-star[aria-pressed=true] svg{fill:#d9ad49}
+.admin-user-star:hover:not(:disabled){color:#4d6857}
+.admin-user-star:hover:not(:disabled)::before{background:#edf2eb}
+.admin-user-star[aria-pressed=true]:hover:not(:disabled){color:#846019}
+.admin-user-star[aria-pressed=true]:hover:not(:disabled)::before{background:#f5eacd}
+.admin-user-star:active:not(:disabled){transform:none}
+.admin-user-star:focus-visible{outline:2px solid #315f4d;outline-offset:-3px}
+.admin-user-star:disabled{cursor:wait;opacity:.65}
+.admin-user-star-status{margin:0;padding:0 16px 12px;font-size:12px;line-height:1.5;color:#52665a;overflow-wrap:anywhere}
+.admin-user-star-status.form-error{color:#a3342c}
+.admin-user-star-filter{display:flex;align-items:center;gap:10px;grid-column:1/-1;min-height:44px;justify-self:start;padding:0 10px;font-size:14px;color:var(--ink);cursor:pointer;touch-action:manipulation}
+.admin-list-controls .admin-user-star-filter input{width:18px;height:18px;min-width:18px;min-height:18px;margin:0;flex:none;accent-color:var(--green)}
+.admin-user-star-filter:has(input:focus-visible){outline:2px solid #315f4d;outline-offset:2px;border-radius:6px}
+@media(max-width:600px){.admin-person-line .admin-person{padding:16px 64px 16px 16px}.admin-user-star-status{padding-left:16px;padding-right:12px}}
+@media(prefers-reduced-motion:reduce){.admin-user-star,.admin-user-star::before,.admin-user-star svg{transition:none}}

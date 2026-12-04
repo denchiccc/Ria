@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Конструктор КП и смет — МЕБЕЛЬ VIEW</title>
+  <link rel="icon" href="/favicon.ico" type="image/x-icon">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./library.css">
+  <script type="importmap">
+    {"imports":{
+      "three":"./vendor/three.module.js",
+      "three-bvh-csg/src/index.js":"./vendor/csg.js"
+    }}
+  </script>
+  <style>
+    body { background: #f6f7f5; color: #1a211d; }
+    .est-wrap { max-width: 1200px; margin: 0 auto; padding: 24px 20px 60px; }
+    .est-topbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+    .est-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .est-card { background: #fff; border: 1px solid #dde3df; border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+    .est-field { display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; font-weight: 500; }
+    .est-field input, .est-field select { padding: 9px 11px; border: 1px solid #cbd4ce; border-radius: 9px; font-size: 0.95rem; background: #fff; }
+    .est-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .est-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.92rem; }
+    .est-table th, .est-table td { border-bottom: 1px solid #e6ebe7; padding: 9px 8px; text-align: left; vertical-align: middle; }
+    .est-table th { font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.03em; color: #54625a; }
+    .est-table tr.est-cat td { background: #f1f4f2; font-weight: 700; color: #1e3d2f; padding: 8px 10px; }
+    .est-num { text-align: right; white-space: nowrap; }
+    .est-price-input { width: 110px; text-align: right; padding: 6px 8px; border: 1px solid #cbd4ce; border-radius: 7px; }
+    .est-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+    .est-stat { background: #f8faf9; border: 1px solid #dde3df; border-radius: 12px; padding: 14px; }
+    .est-stat span { display: block; font-size: 0.85rem; color: #54625a; }
+    .est-stat strong { display: block; font-size: 1.35rem; margin-top: 4px; color: #183a2c; }
+    .est-stat.est-total { background: #1e4635; border-color: #1e4635; color: #fff; }
+    .est-stat.est-total span { color: #cfe2d8; }
+    .est-stat.est-total strong { color: #fff; }
+    .est-status { margin: 8px 0; font-size: 0.92rem; color: #2b5442; min-height: 1.3em; }
+    .est-error { color: #b42318; background: #fef3f2; border: 1px solid #fecdca; border-radius: 10px; padding: 10px 14px; margin: 10px 0; }
+    .est-print-only { display: none; }
+    @media print {
+      body { background: #fff; }
+      .est-no-print { display: none !important; }
+      .est-print-only { display: block; margin-bottom: 14px; }
+      .est-card { border: none; padding: 0; }
+      .est-price-input { border: none; padding: 0; background: transparent; width: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="est-wrap">
+    <div class="est-topbar est-no-print">
+      <div>
+        <span class="eyebrow">МЕБЕЛЬ VIEW · ЛОКАЛЬНЫЙ РАСЧЁТ</span>
+        <h1 style="margin:4px 0 0;">Конструктор КП и смет</h1>
+      </div>
+      <div class="est-actions">
+        <a class="button secondary" href="./app.html#library">← В библиотеку</a>
+      </div>
+    </div>
+
+    <div class="est-card est-no-print">
+      <div class="est-grid">
+        <label class="est-field">Модель проекта
+          <select id="est-model"><option value="">Загружаем модели…</option></select>
+        </label>
+        <label class="est-field">Количество изделий, шт.
+          <input id="est-qty" type="number" min="1" step="1" value="1">
+        </label>
+        <label class="est-field">Запас кромки, %
+          <input id="est-edge-reserve" type="number" min="0" max="200" step="1" value="10">
+        </label>
+        <label class="est-field">Наценка / маржа, %
+          <input id="est-markup" type="number" min="0" max="1000" step="1" value="35">
+        </label>
+        <label class="est-field">Работа / присадка за деталь, ₽
+          <input id="est-work-part" type="number" min="0" step="10" value="0">
+        </label>
+        <label class="est-field">Сборка и монтаж, ₽
+          <input id="est-assembly" type="number" min="0" step="100" value="0">
+        </label>
+        <label class="est-field">Доставка, ₽
+          <input id="est-delivery" type="number" min="0" step="100" value="0">
+        </label>
+        <label class="est-field">Компания / Заголовок КП
+          <input id="est-company" type="text" maxlength="160" placeholder="Например, Студия мебели">
+        </label>
+      </div>
+      <div class="est-actions">
+        <button id="est-recalc" class="button primary" type="button">Пересчитать по модели</button>
+        <button id="est-save-prices" class="button secondary" type="button">Сохранить цены в прайс-лист</button>
+        <button id="est-save-model-price" class="button secondary" type="button" disabled>Записать цену в карточку модели</button>
+        <button id="est-export-csv" class="button secondary" type="button" disabled>Скачать смету (CSV)</button>
+        <button id="est-print" class="button secondary" type="button" disabled>Печать / PDF КП</button>
+      </div>
+      <p id="est-status" class="est-status" role="status"></p>
+      <p id="est-error" class="est-error" role="alert" hidden></p>
+    </div>
+
+    <div id="est-result" class="est-card" hidden>
+      <div class="est-print-only">
+        <h2 id="est-print-title" style="margin:0 0 4px;">Коммерческое предложение</h2>
+        <p id="est-print-meta" style="margin:0;color:#54625a;"></p>
+      </div>
+      <div class="est-summary">
+        <div class="est-stat"><span>Материалы и фурнитура</span><strong id="est-sum-materials">0 ₽</strong></div>
+        <div class="est-stat"><span>Работы, сборка и доставка</span><strong id="est-sum-work">0 ₽</strong></div>
+        <div class="est-stat"><span>Себестоимость заказа</span><strong id="est-sum-cost">0 ₽</strong></div>
+        <div class="est-stat est-total"><span>Итого КП для клиента</span><strong id="est-sum-total">0 ₽</strong></div>
+      </div>
+
+      <table class="est-table">
+        <thead>
+          <tr>
+            <th>Позиция / Материал</th>
+            <th>Артикул</th>
+            <th class="est-num">Ед.</th>
+            <th class="est-num">Кол-во</th>
+            <th class="est-num">Цена, ₽</th>
+            <th class="est-num">Сумма, ₽</th>
+          </tr>
+        </thead>
+        <tbody id="est-rows"></tbody>
+      </table>
+    </div>
+  </div>
+  <script type="module" src="./estimates.js"></script>
+</body>
+</html>
+

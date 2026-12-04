@@ -1,0 +1,10 @@
+.animation-controls{grid-column:1/-1;min-width:0}
+.animation-controls[hidden]{display:none}
+.animation-controls>label{display:block;font-size:12px;margin:12px 0 8px}
+.animation-controls select{width:100%;min-width:0;min-height:44px;border:1px solid #d8e2d5;border-radius:8px;padding:9px;background:#fff;color:inherit;font:inherit;font-size:12px}
+.animation-controls .control-hint{overflow-wrap:anywhere;line-height:1.6}
+.animation-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.animation-controls .button{min-height:44px;height:auto;font-size:12px;padding:9px 5px}
+.animation-controls input[type=range]{width:100%;min-height:44px;accent-color:var(--green)}
+#animation-focus{width:100%;margin-top:8px}
+.animation-controls .explode-label{display:flex;justify-content:space-between;gap:8px}

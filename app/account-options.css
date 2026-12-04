@@ -1,0 +1,9 @@
+.header .account-profile{border:0;background:transparent;text-align:left;font:inherit;font-size:12px;color:var(--ink);padding:4px;min-height:44px;border-radius:8px}
+.account-profile .account-person{display:flex;flex-direction:column;min-width:0;gap:3px}.account-person #account-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.account-person small{font-size:10px;color:var(--green)}
+.price-check{display:flex;align-items:center;gap:10px;min-height:44px;font-size:13px;margin:16px 0 8px}.price-check input{width:18px;height:18px;accent-color:var(--green)}
+.model-price-badge{display:block;align-self:flex-start;margin-top:12px;padding:8px 12px;border:1px solid #dce3d9;background:#ffffffed;border-radius:8px;font-size:13px;line-height:1.5;color:var(--green);max-width:100%;overflow-wrap:anywhere}
+.card-details .card-price{color:var(--green);font-size:14px;font-weight:600;white-space:normal}
+#edit-model-price{grid-column:1/-1;white-space:normal;height:auto;min-height:44px}
+#new-model-dialog .form-error{margin-top:12px}
+#new-model-dialog .form-field{margin-top:8px}.view-heading{max-width:calc(100% - 92px)}
+@media(max-width:900px){.header .account-profile{max-width:none;justify-content:flex-start}.model-price-badge{font-size:12px;padding:6px 9px}}
