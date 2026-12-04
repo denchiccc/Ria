@@ -1,11 +1,12 @@
 import {DESKTOP_SHORTCUT_MEDIA,SHORTCUT_ACTIONS,defaultShortcuts,readShortcuts,bindingFromEvent,bindingLabel,shortcutConflict,canUseShortcuts} from './viewer-shortcuts.js';
+import {accountShortcutKey,loadAccountShortcuts,saveShortcuts} from './account-preferences.js';
 
 export class ViewerShortcuts {
   constructor({container,viewport,ready,run,cancel,openSettings=()=>{}}) {
     this.ready=ready;this.run=run;this.cancel=cancel;this.viewport=viewport;
-    this.media=matchMedia(DESKTOP_SHORTCUT_MEDIA);this.scope='guest';this.recording=null;
+    this.media=matchMedia(DESKTOP_SHORTCUT_MEDIA);this.recording=null;
     this.settings=document.createElement('details');this.settings.id='viewer-shortcuts';this.settings.className='viewer-shortcuts';
-    this.settings.innerHTML='<summary><span>Горячие клавиши</span><span class="shortcut-summary-mark" aria-hidden="true"></span></summary><div class="shortcut-settings-body"><label class="toggle-row"><span>Использовать горячие клавиши</span><input id="shortcuts-enabled" type="checkbox"><span class="switch" aria-hidden="true"></span></label><p class="control-hint">Нажмите на сочетание и задайте своё. Доступны буквы и цифры, в том числе с Shift, а также пробел и +/−. Работают в обеих раскладках.</p><p class="control-hint">Настройки сохраняются для вас в этом браузере. В сборочном чертеже можно снять выделение детали той же клавишей.</p><div class="shortcut-rows"></div><p class="shortcut-message" role="status" aria-live="polite"></p><p class="control-hint">Esc — завершить текущий выбор или измерение. Ctrl, Alt, ⌘ и служебные клавиши оставлены браузеру.</p><button type="button" class="button secondary shortcut-reset">Вернуть стандартные</button></div>';
+    this.settings.innerHTML='<summary><span>Горячие клавиши</span><span class="shortcut-summary-mark" aria-hidden="true"></span></summary><div class="shortcut-settings-body"><label class="toggle-row"><span>Использовать горячие клавиши</span><input id="shortcuts-enabled" type="checkbox"><span class="switch" aria-hidden="true"></span></label><p class="control-hint">Нажмите на сочетание и задайте своё. Доступны буквы и цифры, в том числе с Shift, а также пробел и +/−. Работают в обеих раскладках.</p><p class="control-hint">В сборочном чертеже можно снять выделение детали той же клавишей.</p><div class="shortcut-rows"></div><p class="shortcut-message" role="status" aria-live="polite"></p><p class="control-hint">Esc — завершить текущий выбор или измерение. Ctrl, Alt, ⌘ и служебные клавиши оставлены браузеру.</p><button type="button" class="button secondary shortcut-reset">Вернуть стандартные</button></div>';
     this.settings.querySelector('.shortcut-summary-mark').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M5 9h2m2 0h2m2 0h2m2 0h2M5 12h2m2 0h2m2 0h2m2 0h2M7 15h10"/></svg>';
     container.append(this.settings);
     this.message=this.settings.querySelector('.shortcut-message');
@@ -26,6 +27,9 @@ export class ViewerShortcuts {
       const clear=document.createElement('button');clear.type='button';clear.className='shortcut-clear';clear.textContent='×';clear.setAttribute('aria-label','Убрать клавиши: '+action.label);
       clear.onclick=()=>{this.stopRecording();row.after(this.message);this.preferences.bindings[action.id]=null;this.save('Клавиша отключена: '+action.label+'.');};
       row.append(label,button,clear);rows.append(row);this.buttons.set(action.id,{button,clear});
+      if(action.id==='animate'){
+        const hint=document.createElement('p');hint.className='control-hint';hint.textContent='Короткое нажатие на колёсико в 3D открывает или закрывает ящик или дверцу под курсором. Прокрутка и перетаскивание с зажатым колёсиком меняют масштаб.';rows.append(hint);
+      }
     }
     this.feedback=document.createElement('div');this.feedback.className='shortcut-feedback';this.feedback.hidden=true;this.feedback.setAttribute('role','status');this.feedback.setAttribute('aria-live','polite');viewport.append(this.feedback);
     this.hints=document.createElement('div');this.hints.className='shortcut-hints';this.hints.setAttribute('role','group');this.hints.setAttribute('aria-label','Основные горячие клавиши');
@@ -62,13 +66,21 @@ export class ViewerShortcuts {
     window.addEventListener('blur',()=>this.stopRecording());
     window.addEventListener('hashchange',()=>{this.stopRecording();this.feedback.hidden=true;});
     document.addEventListener('keydown',event=>this.keydown(event),true);
-    this.setScope('guest');this.updateDesktop();
+    window.addEventListener('storage',event=>{
+      if(event.key!==accountShortcutKey(this.user?.id))return;
+      this.preferences=readShortcuts(event.newValue);
+      if(this.user?.preferences)this.user.preferences.shortcuts={version:1,...this.preferences};
+      this.render();
+    });
+    this.setScope(null);this.updateDesktop();
   }
-  get storageKey(){return 'mebelview.viewer-shortcuts.v1.'+this.scope;}
-  setScope(scope){
-    this.stopRecording();this.scope=String(scope||'guest');let raw;
-    try{raw=localStorage.getItem(this.storageKey);}catch{}
-    this.preferences=readShortcuts(raw);this.message.textContent='';this.render();
+  setScope(user){
+    if(this.user===user&&this.preferences)return;
+    this.stopRecording();this.user=user;
+    this.preferences=loadAccountShortcuts(user,imported=>{
+      if(this.user===user){this.preferences=imported;this.render();}
+    });
+    this.message.textContent='';this.render();
   }
   updateDesktop(){this.settings.hidden=!this.media.matches;if(!this.media.matches){this.stopRecording();this.feedback.hidden=true;}this.render();}
   render(){
@@ -101,15 +113,68 @@ export class ViewerShortcuts {
       clear.disabled=!binding;
     }
   }
-  save(message){
-    try{localStorage.setItem(this.storageKey,JSON.stringify({version:1,...this.preferences}));this.message.textContent=message;}
-    catch{this.message.textContent='Настройки действуют до закрытия страницы: браузер не разрешил их сохранить.';}
+  async save(message){
+    const user=this.user,revision=this.saveRevision=(this.saveRevision??0)+1;
     this.render();
+    try{await saveShortcuts(user,this.preferences);if(this.user===user&&this.saveRevision===revision)this.message.textContent=message;}
+    catch(error){if(this.user===user&&this.saveRevision===revision)this.message.textContent=error.message;}
   }
   record(id){
     this.buttons.get(id).button.parentElement.after(this.message);this.recording=id;this.message.textContent='Нажмите пробел, +/−, букву или цифру. К буквам и цифрам можно добавить Shift. Esc — отмена, Delete — убрать.';this.render();this.buttons.get(id).button.focus();
   }
   stopRecording(){if(!this.recording)return;this.recording=null;this.message.textContent='';this.render();}
+  bindAnimationClick(canvas,controls,{canAnimate,targetAt,activate}={}){
+    if(!targetAt||!activate)return;
+    const doc=canvas.ownerDocument;
+    let press=null,firstTap=null;
+    const cancel=()=>{press=null;firstTap=null;};
+    const available=type=>(type==='touch'||(this.media.matches&&this.preferences.enabled))&&
+      !this.recording&&this.ready()&&canAnimate()&&!doc.querySelector('dialog[open]');
+    const modified=e=>e.ctrlKey||e.metaKey||e.altKey||e.shiftKey;
+    const distance=(e,from)=>Math.hypot(e.clientX-from.x,e.clientY-from.y);
+    const travelled=e=>distance(e,press)>(press.type==='touch'?6:4);
+    canvas.addEventListener('pointerdown',e=>{
+      const touch=e.pointerType==='touch'&&e.isPrimary&&e.button===0&&e.buttons===1;
+      const mouse=e.pointerType==='mouse'&&e.button===1&&e.buttons===4;
+      if(press||(!touch&&!mouse)||modified(e)||!available(e.pointerType)){cancel();return;}
+      if(mouse){
+        firstTap=null;
+        e.preventDefault(); // Suppress autoscroll while allowing OrbitControls to receive the press.
+      }
+      press={id:e.pointerId,type:e.pointerType,x:e.clientX,y:e.clientY,time:e.timeStamp};
+    });
+    canvas.addEventListener('pointermove',e=>{
+      if(press&&(e.pointerId!==press.id||e.buttons!==(press.type==='touch'?1:4)||modified(e)||travelled(e)))cancel();
+    });
+    canvas.addEventListener('pointerup',e=>{
+      const touch=e.pointerType==='touch';
+      const click=press&&e.pointerType===press.type&&e.pointerId===press.id&&e.button===(touch?0:1)&&!e.buttons&&
+        !modified(e)&&!travelled(e)&&e.timeStamp-press.time<=350&&available(e.pointerType);
+      // OrbitControls captures the pointer, so a release over the UI can still reach this canvas.
+      if(!click||doc.elementFromPoint(e.clientX,e.clientY)!==canvas){cancel();return;}
+      press=null;
+      const target=targetAt(e.clientX,e.clientY);
+      if(!target){firstTap=null;return;}
+      if(touch&&(target!==firstTap?.target||e.timeStamp-firstTap.time>350||distance(e,firstTap)>24)){
+        firstTap={target,x:e.clientX,y:e.clientY,time:e.timeStamp};
+        return;
+      }
+      firstTap=null;
+      const message=activate(target);
+      if(message)this.showFeedback(message);
+    });
+    // Normal touch releases also lose capture, after the first tap has been recorded.
+    canvas.addEventListener('lostpointercapture',e=>{if(press?.id===e.pointerId)cancel();});
+    for(const type of ['pointercancel','wheel'])canvas.addEventListener(type,cancel,{passive:true});
+    doc.addEventListener('pointerdown',e=>{if(e.target!==canvas)cancel();},true);
+    controls.addEventListener('change',cancel);
+    doc.defaultView.addEventListener('hashchange',cancel);
+    doc.defaultView.addEventListener('blur',cancel);
+  }
+  showFeedback(message){
+    this.feedback.textContent=message;this.feedback.hidden=false;
+    clearTimeout(this.feedbackTimer);this.feedbackTimer=setTimeout(()=>{this.feedback.hidden=true;},2400);
+  }
   keydown(event){
     if(!this.media.matches)return;
     if(this.recording){
@@ -139,7 +204,6 @@ export class ViewerShortcuts {
     if(message===false)return;
     event.preventDefault();event.stopPropagation();
     if(inBlockDrawing)return;
-    this.feedback.textContent=message||action.label;this.feedback.hidden=false;
-    clearTimeout(this.feedbackTimer);this.feedbackTimer=setTimeout(()=>{this.feedback.hidden=true;},2400);
+    this.showFeedback(message||action.label);
   }
 }

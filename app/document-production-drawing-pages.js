@@ -1,3 +1,5 @@
+import {getLanguage} from './site-locale.js';
+import {documentLabel,documentMessage} from './document-locale.js';
 import {wrapDocumentText} from './document-pages.js';
 
 const BLACK='#000000',GRAY='#c0c0c0';
@@ -14,7 +16,7 @@ function stampReference(book,value,field){
   page.productionStampReferences??=[];if(!page.productionStampReferences.includes(record.id))page.productionStampReferences.push(record.id);
   return record.id;
 }
-function centered(book,value,left,right,y,size=9,height=18,field='Реквизит'){
+function centered(book,value,left,right,y,size=9,height=18,field=documentLabel('Реквизит')){
   let lines=wrapDocumentText(clean(value),right-left-8,size);
   const extent=()=>((lines.length-1)*1.15+1.21)*size;
   // Preserve the measured form and its successful wraps. A longer real source
@@ -22,7 +24,7 @@ function centered(book,value,left,right,y,size=9,height=18,field='Реквизи
   const minimum=Math.min(size,6);
   while(extent()>height&&size>minimum){size=Math.max(minimum,size-.5);lines=wrapDocumentText(clean(value),right-left-8,size);}
   let reference;
-  if(extent()>height){reference=stampReference(book,value,field);lines=['См. '+reference];}
+  if(extent()>height){reference=stampReference(book,value,field);lines=[documentLabel('См. ')+reference];}
   for(const [i,line]of lines.entries()){
     const width=[...line].reduce((n,c)=>n+(/[ilI.,:;!|1]/u.test(c)?.28:/[MWШЩЮЖФ]/u.test(c)?.88:/\s/u.test(c)?.3:/[A-ZА-ЯЁ]/u.test(c)?.67:.57)*size,0);
     book.text(line,(left+right-width)/2,y+(i-(lines.length-1)/2)*size*1.15+size*.325,size,false,BLACK);
@@ -45,35 +47,67 @@ export function drawProductionPortraitStamp(book,page){
   for(const x of [446.04,529.08])book.line(x,791.76,x,840.36,BLACK,.84);
   book.line(161.64,816.12,446.04,816.12,BLACK,.84);
   for(const y of [807.96,824.16])book.line(446.04,y,586.92,y,BLACK,.84);
-  for(const label of LABELS)book.current.items.push({kind:'image',image:label.image,x:label.bbox[0],y:label.bbox[1],w:label.bbox[2]-label.bbox[0],h:label.bbox[3]-label.bbox[1],area:'stamp',productionStampLabel:label.role});
-  centered(book,book.stamp.product||book.report.title,161.64,446.04,803.94,14,22,'Изделие');
+  if(getLanguage()==='en'){
+    const labels=[documentLabel('Заказ'),documentLabel('Позиция'),documentLabel('Количество')];
+    labels.forEach((label,i)=>centered(book,label,446.04,529.08,799.86+i*16.2,9,14));
+  }else for(const label of LABELS)book.current.items.push({kind:'image',image:label.image,x:label.bbox[0],y:label.bbox[1],w:label.bbox[2]-label.bbox[0],h:label.bbox[3]-label.bbox[1],area:'stamp',productionStampLabel:label.role});
+  centered(book,book.stamp.product||book.report.title,161.64,446.04,803.94,14,22,documentLabel('Изделие'));
   const modelName=page.productionModuleStampName||page.productionModuleName||page.productionRecord?.name||page.title;
   if(modelName==='Model')book.current.items.push({kind:'image',image:MODEL_IMAGE,x:288.12,y:824.04,w:44.64,h:12.96,area:'stamp',productionStampLiteral:'Model'});
-  else centered(book,modelName,161.64,446.04,828.24,11,22,'Модуль / наименование');
-  for(const [i,value]of [book.stamp.order,book.stamp.position||'',page.quantity??1].entries())centered(book,value,529.08,586.92,799.86+i*16.2,10,14,['Заказ','Позиция','Количество'][i]);
+  else centered(book,modelName,161.64,446.04,828.24,11,22,documentLabel('Модуль / наименование'));
+  for(const [i,value]of [book.stamp.order,book.stamp.position||'',page.quantity??1].entries())centered(book,value,529.08,586.92,799.86+i*16.2,10,14,[documentLabel('Заказ'),documentLabel('Позиция'),documentLabel('Количество')][i]);
 }
+function classicOverviewSideStamp(book){
+  // TK-131, sheets 1–2. The long side of the frame is already drawn. The
+  // blank and finished size fields apply to parts, so neither has an entry
+  // on a whole-product overview.
+  const outer=30.12,middle=39.72,frame=49.2,bottom=580.92,sizeRow=466.44,authorRow=376.44,top=287.64;
+  for(const [x1,y1,x2,y2] of [[outer,bottom,outer,authorRow],[middle,bottom,middle,top],
+    [outer,bottom,frame,bottom],[outer,sizeRow,frame,sizeRow],[outer,authorRow,frame,authorRow],[middle,top,frame,top]]){
+    book.line(x1,y1,x2,y2,BLACK,.84);
+  }
+  const rotated={angle:90};
+  for(const [label,x] of [[documentLabel('Габаритный размер заготовки'),37.32],
+    [documentLabel('Габаритный размер готовой детали'),46.92]]){
+    const size=Math.min(6.8,6.8*(bottom-sizeRow-4)/stampTextWidth(label,6.8));
+    book.text(label,x,bottom-1.7,size,false,BLACK,rotated);
+  }
+  const label=documentLabel('Разраб.'),labelStart=authorRow-3;
+  book.text(label,46.92,labelStart,6.2,false,BLACK,rotated);
+  const developer=clean(book.stamp.developer);
+  if(!developer)return;
+  const authorStart=labelStart-stampTextWidth(label,6.2)-5;
+  const room=authorStart-top-1.8;
+  const size=Math.min(6.8,6.8*room/stampTextWidth(developer,6.8));
+  if(size>=5.8){book.text(developer,46.92,authorStart,size,false,BLACK,rotated);return;}
+  const field=documentLabel('Разработчик'),ref=stampReference(book,developer,field);
+  book.text(documentLabel('См. ')+ref,46.92,authorStart,6.4,false,BLACK,rotated);
+  Object.assign(book.current.items.at(-1),{productionStampReference:ref,productionStampField:field});
+}
+
 function overviewStamp(book,page){
   const left=49.2,right=831.36,top=14.4,bottom=580.92;
   const record=page.productionRecord||{},material=record.part?.material||record.material||record.frame?.material||'',name=record.name||page.productionModuleName||page.title;
-  const numbers=record.numbers||page.partNumbers||[record.number].filter(Boolean),position=numbers.length>1?(record.number||numbers[0])+' и др.':numbers[0]||'';
+  const numbers=record.numbers||page.partNumbers||[record.number].filter(Boolean),position=numbers.length>1?(record.number||numbers[0])+documentLabel(' и др.'):numbers[0]||'';
   for(const line of [[left,top,right,top],[right,top,right,bottom],[right,bottom,left,bottom],[left,bottom,left,top],
     [58.92,551.28,258.96,551.28],[659.64,551.28,right,551.28],
     [58.92,560.64,right,560.64],[58.92,570.84,right,570.84],
     [58.92,551.28,58.92,bottom],[97.56,551.28,97.56,bottom],[258.96,551.28,258.96,bottom],
     [659.64,551.28,659.64,bottom],[715.44,551.28,715.44,bottom],
     [754.08,top,754.08,42.6],[754.08,42.6,right,42.6]])book.line(...line,BLACK,.84);
-  centered(book,'№ сборки',58.92,97.56,555.96,6,8);
-  centered(book,page.moduleNumber,97.56,258.96,555.96,6,8,'Модуль / позиция');
-  centered(book,'Изделие',659.64,715.44,555.96,6,8);
-  centered(book,book.stamp.product||book.report.title,715.44,right,555.96,6,8,'Изделие');
-  for(const [label,a,b]of [['№ детали',58.92,97.56],['Название детали',97.56,258.96],['Материал детали',258.96,659.64],['Артикул Изд.',659.64,715.44]])centered(book,label,a,b,565.74,6,8);
-  centered(book,book.stamp.article||'',715.44,right,565.74,6,8,'Артикул изделия');
-  centered(book,position,58.92,97.56,575.88,6,8,'Номер детали');
-  centered(book,name,97.56,258.96,575.88,6,8,'Название детали');
-  centered(book,material||'Сборочный чертёж',258.96,659.64,575.88,6,8,'Материал детали');
-  centered(book,'Изготовить, шт.',659.64,715.44,575.88,5.6,8);
-  centered(book,record.number?(record.quantity||1)*(Number(book.stamp.quantity)||1):page.quantity??1,715.44,right,575.88,6,8,'Количество');
-  centered(book,book.stamp.order||'',754.08,right,28.5,21,27,'Заказ');
+  centered(book,documentLabel('№ сборки'),58.92,97.56,555.96,6,8);
+  centered(book,page.moduleNumber,97.56,258.96,555.96,6,8,documentLabel('Модуль / позиция'));
+  centered(book,documentLabel('Изделие'),659.64,715.44,555.96,6,8);
+  centered(book,book.stamp.product||book.report.title,715.44,right,555.96,6,8,documentLabel('Изделие'));
+  for(const [label,a,b]of [[documentLabel('№ детали'),58.92,97.56],[documentLabel('Название детали'),97.56,258.96],[documentLabel('Материал детали'),258.96,659.64],[documentLabel('Артикул Изд.'),659.64,715.44]])centered(book,label,a,b,565.74,6,8);
+  centered(book,book.stamp.article||'',715.44,right,565.74,6,8,documentLabel('Артикул изделия'));
+  centered(book,position,58.92,97.56,575.88,6,8,documentLabel('Номер детали'));
+  centered(book,name,97.56,258.96,575.88,6,8,documentLabel('Название детали'));
+  centered(book,material||documentLabel('Сборочный чертёж'),258.96,659.64,575.88,6,8,documentLabel('Материал детали'));
+  centered(book,documentLabel('Изготовить, шт.'),659.64,715.44,575.88,5.6,8);
+  centered(book,record.number?(record.quantity||1)*(Number(book.stamp.quantity)||1):page.quantity??1,715.44,right,575.88,6,8,documentLabel('Количество'));
+  centered(book,book.stamp.order||'',754.08,right,28.5,21,27,documentLabel('Заказ'));
+  if(page.assemblyClassicOverview)classicOverviewSideStamp(book);
 }
 function landscapeStamp(book,page){
   const left=49.8,right=840.6,top=11.16,bottom=584.04;
@@ -86,19 +120,19 @@ function landscapeStamp(book,page){
   ];
   for(const [x1,y1,x2,y2]of strip)book.line(x1,y1,x2,y2,BLACK,.84);
   const record=page.productionRecord||{},material=record.part?.material||record.material||record.frame?.material||'',name=record.name||page.productionModuleName||page.title;
-  centered(book,'№ сборки',59.52,98.64,558.84,6,8);
-  centered(book,page.moduleNumber,98.64,261.84,558.84,6,8,'Модуль / позиция');
-  centered(book,'Изделие',666.96,723.36,558.84,6,8);
-  centered(book,book.stamp.product||book.report.title,723.36,840.6,558.84,6,8,'Изделие');
-  for(const [label,left,right]of [['№ детали',59.52,98.64],['Название детали',98.64,261.84],['Материал детали',261.84,666.96],['Артикул Изд.',666.96,723.36]])centered(book,label,left,right,568.74,6,8);
-  centered(book,book.stamp.article||'',723.36,840.6,568.74,6,8,'Артикул изделия');
-  const numbers=record.numbers||page.partNumbers||[record.number].filter(Boolean),position=numbers.length>1?(record.number||numbers[0])+' и др.':numbers[0]||'';
-  const values=[position,name,material||'Сборочный чертёж',record.number?(record.quantity||1)*(Number(book.stamp.quantity)||1):page.quantity??1];
-  for(const [i,[left,right]]of [[59.52,98.64],[98.64,261.84],[261.84,666.96],[723.36,840.6]].entries())centered(book,values[i],left,right,578.94,6,8,['Номер детали','Название детали','Материал детали','Количество'][i]);
-  centered(book,'Изготовить, шт.',666.96,723.36,578.94,5.6,8);
+  centered(book,documentLabel('№ сборки'),59.52,98.64,558.84,6,8);
+  centered(book,page.assemblyDisplayNumber??page.moduleNumber,98.64,261.84,558.84,6,8,documentLabel('Модуль / позиция'));
+  centered(book,documentLabel('Изделие'),666.96,723.36,558.84,6,8);
+  centered(book,book.stamp.product||book.report.title,723.36,840.6,558.84,6,8,documentLabel('Изделие'));
+  for(const [label,left,right]of [[documentLabel('№ детали'),59.52,98.64],[documentLabel('Название детали'),98.64,261.84],[documentLabel('Материал детали'),261.84,666.96],[documentLabel('Артикул Изд.'),666.96,723.36]])centered(book,label,left,right,568.74,6,8);
+  centered(book,book.stamp.article||'',723.36,840.6,568.74,6,8,documentLabel('Артикул изделия'));
+  const numbers=record.numbers||page.partNumbers||[record.number].filter(Boolean),position=numbers.length>1?(record.number||numbers[0])+documentLabel(' и др.'):numbers[0]||'';
+  const values=[position,name,material||documentLabel('Сборочный чертёж'),record.number?(record.quantity||1)*(Number(book.stamp.quantity)||1):page.quantity??1];
+  for(const [i,[left,right]]of [[59.52,98.64],[98.64,261.84],[261.84,666.96],[723.36,840.6]].entries())centered(book,values[i],left,right,578.94,6,8,[documentLabel('Номер детали'),documentLabel('Название детали'),documentLabel('Материал детали'),documentLabel('Количество')][i]);
+  centered(book,documentLabel('Изготовить, шт.'),666.96,723.36,578.94,5.6,8);
   book.line(763.44,top,763.44,40.08,BLACK,.84);book.line(763.44,40.08,right,40.08,BLACK,.84);
-  centered(book,book.stamp.order||'',763.44,right,25.62,21,27,'Заказ');
-  if(book.stamp.developer)book.text('Разраб. '+clean(book.stamp.developer),left+6,bottom+7,6,false,BLACK);
+  centered(book,book.stamp.order||'',763.44,right,25.62,21,27,documentLabel('Заказ'));
+  if(book.stamp.developer)book.text(documentLabel('Разраб. ')+clean(book.stamp.developer),left+6,bottom+7,6,false,BLACK);
 }
 const stampTextWidth=(value,size)=>[...String(value)].reduce((sum,c)=>sum+(/[ilI.,:;!|1]/u.test(c)?.28:/[MWШЩЮЖФ]/u.test(c)?.88:/\s/u.test(c)?.3:/[A-ZА-ЯЁ]/u.test(c)?.67:.57)*size,0);
 function pageRanges(pages){
@@ -117,7 +151,7 @@ export function appendProductionStampDetails(book){
   for(const page of originals){
     if(!page.productionStampReferences?.length)continue;
     book.current=page;book.area='stamp';
-    const caption=portrait?'Р… — реквизиты в конце комплекта':'См. Р… — полный текст в приложении «Реквизиты штампов».';
+    const caption=portrait?documentLabel('Р… — реквизиты в конце комплекта'):documentLabel('См. Р… — полный текст в приложении «Реквизиты штампов».');
     const lines=wrapDocumentText(caption,portrait?130:650,6);
     const locator=page.modelLocator?.bounds;
     const besideLocator=portrait&&locator&&locator.x<153&&locator.y<791.76&&locator.y+locator.h>780.96;
@@ -126,20 +160,20 @@ export function appendProductionStampDetails(book){
   }
   let page,y;
   const begin=()=>{
-    page=productionDrawingPage(book,'Реквизиты штампов','production-stamp-details',{width:portrait?595.32:841.92,height:portrait?841.92:595.32,quantity:book.data?.productQuantity??book.data?.quantity??book.stamp.quantity??1});
-    page.productionStampDetails=true;page.productionModuleStampName='Реквизиты штампов';page.productionRows=[];page.productionQuantity=book.data?.productQuantity??book.data?.quantity??book.stamp.quantity??1;page.productionStampDetailsRecords=[];
+    page=productionDrawingPage(book,documentLabel('Реквизиты штампов'),'production-stamp-details',{width:portrait?595.32:841.92,height:portrait?841.92:595.32,quantity:book.data?.productQuantity??book.data?.quantity??book.stamp.quantity??1});
+    page.productionStampDetails=true;page.productionModuleStampName=documentLabel('Реквизиты штампов');page.productionRows=[];page.productionQuantity=book.data?.productQuantity??book.data?.quantity??book.stamp.quantity??1;page.productionStampDetailsRecords=[];
     book.area='stamp';if(portrait)drawProductionPortraitStamp(book,page);else landscapeStamp(book,page);
-    book.area='header';book.text('Реквизиты штампов',page.content.x,29,14,true,BLACK);
+    book.area='header';book.text(documentLabel('Реквизиты штампов'),page.content.x,29,14,true,BLACK);
     const numberRight=portrait?page.content.x+page.content.width:745;
     book.text('',numberRight-90,27,8,false,BLACK);Object.assign(page.items.at(-1),{area:'footer',productionPageNumber:true,productionPageNumberRight:numberRight});
-    y=48;const intro=wrapDocumentText('Ссылки «См. Р…» в штампах ведут к полным исходным названиям ниже. Названия и материалы сохранены без сокращений.',page.content.width*.86,9);
+    y=48;const intro=wrapDocumentText(documentLabel('Ссылки «См. Р…» в штампах ведут к полным исходным названиям ниже. Названия и материалы сохранены без сокращений.'),page.content.width*.86,9);
     intro.forEach(line=>{book.text(line,page.content.x,y,9,false,BLACK);y+=12;});y+=10;page.content.y=y-11;page.content.height=page.content.bottom-page.content.y;book.area='content';
   };
   const markRecord=(record,continued=false)=>{
     if(!page.productionStampDetailsRecords.some(item=>item.id===record.id))page.productionStampDetailsRecords.push({id:record.id,field:record.field,value:record.value,continued,references:record.references.map(ref=>({sheet:originals.indexOf(ref.page)+1,title:ref.title,moduleNumber:ref.moduleNumber,position:ref.position}))});
   };
   const heading=(record,continued=false)=>{
-    book.text(`${record.id} · ${record.field}${continued?' · продолжение':''}`,page.content.x,y,11,true,BLACK);y+=16;markRecord(record,continued);
+    book.text(`${record.id} · ${record.field}${continued?documentLabel(' · продолжение'):''}`,page.content.x,y,11,true,BLACK);y+=16;markRecord(record,continued);
   };
   const write=(lines,size,step,record,value=false)=>{
     for(const line of lines){
@@ -151,17 +185,25 @@ export function appendProductionStampDetails(book){
     if(!page||y+55>page.content.bottom)begin();
     heading(record);
     const modules=[...new Set(record.references.map(ref=>ref.moduleNumber).filter(Boolean))],positions=[...new Set(record.references.map(ref=>ref.position).filter(Boolean))];
-    const owner=`В штампах листов: ${pageRanges(record.references.map(ref=>originals.indexOf(ref.page)+1))}${modules.length?' · Модули: '+modules.join(', '):''}${positions.length?' · Детали / позиции: '+positions.join(', '):''}`;
+    const owner=documentMessage`В штампах листов: ${pageRanges(record.references.map(ref=>originals.indexOf(ref.page)+1))}${modules.length?documentLabel(' · Модули: ')+modules.join(', '):''}${positions.length?documentLabel(' · Детали / позиции: ')+positions.join(', '):''}`;
     write(wrapDocumentText(owner,page.content.width*.86,9),9,12,record);y+=3;
     write(wrapDocumentText(record.value,page.content.width*.86,bodySize),bodySize,leading,record,true);y+=14;
   }
-  for(const [index,itemPage]of book.pages.entries())for(const item of itemPage.items)if(item.productionPageNumber){item.text=`Лист ${index+1} из ${book.pages.length}`;if(Number.isFinite(item.productionPageNumberRight))item.x=item.productionPageNumberRight-stampTextWidth(item.text,item.size);}
+  for(const [index,itemPage]of book.pages.entries())for(const item of itemPage.items)if(item.productionPageNumber){item.text=documentMessage`Лист ${index+1} из ${book.pages.length}`;if(Number.isFinite(item.productionPageNumberRight))item.x=item.productionPageNumberRight-stampTextWidth(item.text,item.size);}
   book.area='content';return book.pages;
 }
 export function finishProductionDrawingPages(book){
   for(const page of book.pages){
     book.current=page;book.area='stamp';
+    const start=page.items.length;
     if(book.includeStamp){if(page.productionPortrait)drawProductionPortraitStamp(book,page);else if(page.productionAssemblyOverview||page.productionPartDrawing)overviewStamp(book,page);else landscapeStamp(book,page);}
+    // Standard workshop frames are drawn in A4 coordinates. Only the frame
+    // and stamp need scaling when all rows of a cabinet require a larger sheet.
+    if(page.assemblyPaperScale>1)for(const item of page.items.slice(start)){
+      for(const key of ['x','y','w','h','x1','x2','y1','y2','size','width']){
+        if(Number.isFinite(item[key]))item[key]*=page.assemblyPaperScale;
+      }
+    }
   }
   book.area='content';return appendProductionStampDetails(book);
 }

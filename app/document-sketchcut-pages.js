@@ -1,14 +1,18 @@
+import {documentLabel} from './document-locale.js';
 import {DocumentPages} from './document-pages.js';
 import {cuttingEdges,cuttingPartKey,cuttingPartNumber,cuttingPlanMetrics} from './document-cutting-data.js';
+import {cuttingEdgeModeLabel} from './cutting-size-label.js';
 import {cuttingMapEdges,cuttingMapGrooveDash,cuttingMapGrooves,cuttingMapGrooveStrokes,cuttingMapOutlines,cuttingSawCenter} from './document-cutting-map-marks.js';
 import {clearCuttingEdgeLabels,cuttingEdgeMarks} from './document-cutting-marks.js';
-import {documentEdgeInventory,roundEdgePurchaseMetres} from './document-edge-inventory.js';
+import {documentEdgeInventory} from './document-edge-inventory.js';
 import {componentName} from './model-components.js';
 import {productionPanelKey} from './part-identity.js';
 import {appendNativeNotePages} from './document-native-notes.js';
-import {cuttingGrainLabels,cuttingOperatorSteps} from './document-supplement-pages.js';
-import {cuttingCutSides,cuttingOriginOnRight,cuttingTopX} from './document-cutting-orientation.js';
+import {cuttingGrainLabels} from './document-supplement-pages.js';
+import {cuttingOriginOnRight,cuttingTopX} from './document-cutting-orientation.js';
 import {mm} from './drawing-svg.js';
+import {getLanguage} from './site-locale.js';
+import {cncFaceSuffix,cncMachiningCaption,cncMachiningMark} from './cnc-machining-marks.js';
 
 const template='sketchcut-reference';
 const black='#000000',white='#ffffff',gray='#d3d3d3',light='#ececec',muted='#808080';
@@ -21,9 +25,9 @@ const palette=['#ffb859','#deffbf','#ffeb82','#ccffcc','#b8f7f2','#ccf2f5','#e5f
 const clean=value=>String(value??'').replace(/\s+/gu,' ').trim();
 const number=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:3,useGrouping:false});
 const measure=value=>number.format(Number.isFinite(value)?value:0);
-const area=rect=>rect.width*rect.height;
-const squareMetres=value=>measure(value/1e6)+' м.кв.';
-const metres=value=>measure(value/1000)+' м.';
+const area=rect=>rect.cncArea??rect.width*rect.height;
+const squareMetres=value=>measure(value/1e6)+documentLabel(' м.кв.');
+const metres=value=>measure(value/1000)+documentLabel(' м.');
 const natural=(a,b)=>a.localeCompare(b,'ru',{numeric:true});
 const format=stock=>mm(stock.length)+' X '+mm(stock.width);
 const pickStock=(group,sheet)=>sheet.stock??group.sheet;
@@ -107,14 +111,14 @@ function partRows(placements){
     const row=grouped.get(key);
     if(row)row.quantity++;
     else grouped.set(key,{placement,quantity:1,position:position(part),
-      name:[clean(part.name),grainLabel,glue>0?'На склейку: +'+mm(glue)+' мм на сторону':''].filter(Boolean).join(' · '),
+      name:[clean(part.name),grainLabel,glue>0?documentLabel('На склейку: +')+mm(glue)+documentLabel(' мм на сторону'):''].filter(Boolean).join(' · '),
       edges:edgesOf(placement),numbers:[part.number]});
   }
   return [...grouped.values()].sort((a,b)=>natural(a.position,b.position)||a.placement.width-b.placement.width||a.placement.height-b.placement.height||natural(a.name,b.name));
 }
 function normalizedRow(row){
   const {placement,edges}=row;
-  const edge=side=>[...new Set(edges.filter(item=>item.side===side).map(item=>mm(item.thickness)+'мм'+(item.partial?'*':'')))].join('/');
+  const edge=side=>[...new Set(edges.filter(item=>item.side===side).map(item=>mm(item.thickness)+documentLabel('мм')+(item.partial?'*':'')))].join('/');
   return [row.position+(row.name?' ('+row.name+')':''),mm(placement.width),mm(placement.height),
     edge('bottom'),edge('top'),edge('left'),edge('right'),String(row.quantity)+(placement.rotation?' ('+placement.rotation+'°)':'')];
 }
@@ -127,22 +131,22 @@ function newPage(book,group,title,kind,sheet=null){
 }
 function header(book,group,stamp,{map=false}={}){
   const right=book.current.width-(map?32:23),dateX=map?393:300,readyX=map?592:410,thicknessX=map?592:380;
-  write(book,'МЕБЕЛЬ VIEW',right-10,24,{size:11,align:'right',annotationKind:'cutting-brand'});
+  write(book,documentLabel('МЕБЕЛЬ VIEW'),right-10,24,{size:11,align:'right',annotationKind:'cutting-brand'});
   const order=[clean(stamp.order),clean(stamp.client)].filter(Boolean).join(' · ');
-  write(book,'Заказ:   '+order,35+(map?7:0),43,{maxWidth:dateX-55,annotationKind:'cutting-header'});
+  write(book,documentLabel('Заказ:   ')+order,35+(map?7:0),43,{maxWidth:dateX-55,annotationKind:'cutting-header'});
   const date=displayDate(stamp.dateText||stamp.date)||new Date().toLocaleDateString('ru-RU');
-  write(book,'Дата:   '+date,dateX,43,{maxWidth:readyX-dateX-10,annotationKind:'cutting-header'});
-  write(book,'Дата готовности:   '+displayDate(stamp.readyDate),readyX,43,{maxWidth:right-readyX-3,annotationKind:'cutting-header'});
+  write(book,documentLabel('Дата:   ')+date,dateX,43,{maxWidth:readyX-dateX-10,annotationKind:'cutting-header'});
+  write(book,documentLabel('Дата готовности:   ')+displayDate(stamp.readyDate),readyX,43,{maxWidth:right-readyX-3,annotationKind:'cutting-header'});
   book.line(32,46,right,46,black,.65);
-  const material='Материал:   '+clean(group.material),lines=wrap(material,thicknessX-50,10);
+  const material=documentLabel('Материал:   ')+clean(group.material),lines=wrap(material,thicknessX-50,10);
   const baseline=57,extra=(lines.length-1)*12;
   for(const [i,line] of lines.entries())write(book,line,35+(map?7:0),baseline+i*12,{annotationKind:'cutting-header'});
-  if(Number.isFinite(group.thickness))write(book,'Толщина:   '+mm(group.thickness)+' мм',thicknessX,baseline,{maxWidth:right-thicknessX-3,annotationKind:'cutting-header'});
+  if(Number.isFinite(group.thickness))write(book,documentLabel('Толщина:   ')+mm(group.thickness)+documentLabel(' мм'),thicknessX,baseline,{maxWidth:right-thicknessX-3,annotationKind:'cutting-header'});
   book.line(32,60+extra,right,60+extra,black,1);
   return {x:32,y:16,w:right-32,h:44+extra,bottom:60+extra};
 }
 
-const grooveNames={left:'слева',right:'справа',bottom:'снизу',top:'сверху',A:'пласть A',B:'пласть B',through:'сквозной',internal:'внутренний'};
+const grooveNames={get left(){return documentLabel('слева');},get right(){return documentLabel('справа');},get bottom(){return documentLabel('снизу');},get top(){return documentLabel('сверху');},get A(){return documentLabel('пласть A');},get B(){return documentLabel('пласть B');},get through(){return documentLabel('сквозной');},get internal(){return documentLabel('внутренний');}};
 const grooveKey=path=>{
   const offset=path.edgeOffsets[0];
   return JSON.stringify([path.width,path.depth,path.widthKind,offset?.distance,path.side,offset?.side]);
@@ -173,11 +177,11 @@ function summaryMetrics(group,grooves){
   const blanks=sheets.flatMap(sheet=>sheet.placements),partArea=blanks.reduce((sum,blank)=>sum+area(blank),0);
   const remnantArea=sheets.flatMap(sheet=>sheet.leftovers).filter(rect=>!rect.scrap).reduce((sum,rect)=>sum+area(rect),0);
   const operations=cuttingPlanMetrics(sheets);
-  const left=[['Размер листа:',formats],['Количество листов:',wholeCount],['Площадь листа:',areas.map(squareMetres).join(' / ')],
-    ['Площадь листов:',squareMetres(stockArea-useArea)],['Кол-во используемых остатков:',useCount],
-    ['Площадь используемых остатков:',squareMetres(useArea)],['Длина резов:',metres(operations.cutLength)]];
-  const right=[['Количество деталей:',blanks.length],['Площадь деталей:',squareMetres(partArea)],['Площадь новых остатков:',squareMetres(remnantArea)],
-    ['Площадь отходов:',squareMetres(Math.max(0,stockArea-partArea-remnantArea))],['Длина пазов:',metres(grooves.length)+' ['+grooves.count+']']];
+  const left=[[documentLabel('Размер листа:'),formats],[documentLabel('Количество листов:'),wholeCount],[documentLabel('Площадь листа:'),areas.map(squareMetres).join(' / ')],
+    [documentLabel('Площадь листов:'),squareMetres(stockArea-useArea)],[documentLabel('Кол-во используемых остатков:'),useCount],
+    [documentLabel('Площадь используемых остатков:'),squareMetres(useArea)],[documentLabel('Длина резов:'),metres(operations.cutLength)]];
+  const right=[[documentLabel('Количество деталей:'),blanks.length],[documentLabel('Площадь деталей:'),squareMetres(partArea)],[documentLabel('Площадь новых остатков:'),squareMetres(remnantArea)],
+    [documentLabel('Площадь отходов:'),squareMetres(Math.max(0,stockArea-partArea-remnantArea))],[documentLabel('Длина пазов:'),metres(grooves.length)+' ['+grooves.count+']']];
   return {left,right};
 }
 function metricCell(book,label,value,x,y,labelWidth,valueWidth){
@@ -188,15 +192,14 @@ function metricCell(book,label,value,x,y,labelWidth,valueWidth){
 function sectionTitle(book,value,x,y,w){
   rect(book,x,y,w,16,gray);write(book,value,x+w/2-2,y+12,{size:12,align:'center'});
 }
-function summaryPages(book,report,group,stamp,types,grooves,{cutting={},edgeReservePercent=0}={}){
+function summaryPages(book,report,group,stamp,types,grooves,{cutting={}}={}){
   const metrics=summaryMetrics(group,grooves);
-  const edges=documentEdgeInventory({parts:group.parts},
-    {quantity:group.quantity??1,reservePercent:edgeReservePercent,overhangMm:cutting.edgeOverhang});
-  let page=newPage(book,group,'Результаты · '+group.material,'summary');
+  const edges=documentEdgeInventory({parts:group.parts},{quantity:group.quantity??1});
+  let page=newPage(book,group,documentLabel('Результаты · ')+group.material,'summary');
   const startPage=(kind,title)=>{page=newPage(book,group,title+' · '+group.material,kind);page.productionCuttingHeaderBounds=header(book,group,stamp);return page.productionCuttingHeaderBounds.bottom+20;};
   page.productionCuttingHeaderBounds=header(book,group,stamp);
   let y=page.productionCuttingHeaderBounds.bottom+20;
-  sectionTitle(book,'Результаты',32,y,540);y+=16;
+  sectionTitle(book,documentLabel('Результаты'),32,y,540);y+=16;
   for(let i=0;i<7;i++){
     metricCell(book,...(metrics.left[i]||['',undefined]),32,y,170,100);
     metricCell(book,...(metrics.right[i]||['',undefined]),302,y,170,100);
@@ -204,11 +207,11 @@ function summaryPages(book,report,group,stamp,types,grooves,{cutting={},edgeRese
   }
   const detailsTop=y+16;
   if(cutting.printEdgeMarks!==false){
-    sectionTitle(book,'Кромки',32,detailsTop,260);
+    sectionTitle(book,documentLabel('Кромки'),32,detailsTop,260);
     for(const [index,type] of types.slice(0,4).entries()){
       const y=detailsTop+16+index*16;
       rect(book,32,y,200,16,white);rect(book,232,y,60,16,white);
-      const label=['Тип '+(index+1),mm(type.thickness),type.material].join('  ');
+      const label=[documentLabel('Тип ')+(index+1),mm(type.thickness),type.material].join('  ');
       write(book,label,35,y+12,{size:10,maxWidth:194});
       strokeEdge(book,[[242,y+8],[282,y+8]],index,{width:index===0?2:1.2});
     }
@@ -217,25 +220,22 @@ function summaryPages(book,report,group,stamp,types,grooves,{cutting={},edgeRese
   const info=[stamp.information,project].filter(Boolean).join('\n');
   const infoTop=detailsTop+16,infoLines=wrap(info,258,9).filter(Boolean);
   const boxHeight=149;
-  sectionTitle(book,'Информация:',300,detailsTop,272);rect(book,300,infoTop,272,boxHeight,white);
+  sectionTitle(book,documentLabel('Информация:'),300,detailsTop,272);rect(book,300,infoTop,272,boxHeight,white);
   infoLines.slice(0,10).forEach((line,i)=>write(book,line,305,infoTop+13+i*13,{size:9}));
   const adjustments=modelPlacements(group).map(placement=>placement.sizeAdjustment).filter(Boolean);
   let optionsBottom=infoTop+boxHeight;
   if(adjustments.length){
-    const modes=new Set(adjustments.map(({subtractEdges,jointing,jointingAllowance,glueAllowance})=>
-      JSON.stringify([Boolean(subtractEdges),jointing?jointingAllowance:0,glueAllowance??0])));
-    const [edge,jointing,glue]=JSON.parse(modes.values().next().value);
-    const description=modes.size>1?'Поправки различаются по деталям.':
-      [edge?'Вычет кромки включён':'Вычет кромки выключен',jointing?'Прифуговка +'+mm(jointing)+' мм на кромимую сторону':'Прифуговка выключена',
-        glue?'Склейка +'+mm(glue)+' мм на сторону':''].filter(Boolean).join(' · ');
+    const modes=new Set(adjustments.map(adjustment=>[cuttingEdgeModeLabel(adjustment),
+      adjustment.glueAllowance?documentLabel('Склейка +')+mm(adjustment.glueAllowance)+documentLabel(' мм на сторону'):''].filter(Boolean).join(' · ')));
+    const description=modes.size>1?documentLabel('Поправки различаются по деталям.'):modes.values().next().value;
     const optionsY=optionsBottom+12;
-    sectionTitle(book,'Размеры заготовок',300,optionsY,272);
+    sectionTitle(book,documentLabel('Размеры заготовок'),300,optionsY,272);
     const lines=wrap(description,262,9);
     if(modes.size>1){
       const placed=group.sheets.flatMap(sheet=>sheet.placements).filter(p=>p.sizeAdjustment);
       if(placed.length){
         const deducted=placed.filter(p=>p.sizeAdjustment.subtractEdges).length;
-        lines.push(...wrap('Заготовок на картах с вычетом кромки — '+deducted+', без вычета — '+(placed.length-deducted)+'.',262,9));
+        lines.push(...wrap(documentLabel('Заготовок на картах с вычетом кромки — ')+deducted+documentLabel(', без вычета — ')+(placed.length-deducted)+'.',262,9));
       }
     }
     lines.forEach((line,index)=>write(book,line,305,optionsY+29+index*12,{size:9,annotationKind:'cutting-size-settings'}));
@@ -245,26 +245,26 @@ function summaryPages(book,report,group,stamp,types,grooves,{cutting={},edgeRese
   const groups=cutting.printGrooves===false?[]:grooves.profiles;
   if(groups.length===1&&groups[0].widthKind==='width'){
     const {offset,depth,width}=groups[0];
-    sectionTitle(book,'Пазы',32,grooveY,260);
+    sectionTitle(book,documentLabel('Пазы'),32,grooveY,260);
     rect(book,222,grooveY+16,70,48,white);
-    for(const [i,[title,value]] of [['Отступ',offset],['Глубина',depth],['Ширина',width]].entries()){
+    for(const [i,[title,value]] of [[documentLabel('Отступ'),offset],[documentLabel('Глубина'),depth],[documentLabel('Ширина'),width]].entries()){
       const y=grooveY+16+i*16;
       rect(book,32,y,150,16,gray);rect(book,182,y,40,16,white);
       write(book,title,35,y+12);write(book,mm(value),202,y+12,{align:'center'});
     }
     for(const delta of [0,2])path(book,[[232,grooveY+40+delta],[282,grooveY+40+delta]],{width:.48,dash:cuttingMapGrooveDash});
   }else if(groups.length){
-    sectionTitle(book,'Пазы',32,grooveY,260);grooveY+=16;
+    sectionTitle(book,documentLabel('Пазы'),32,grooveY,260);grooveY+=16;
     for(const groove of groups.slice(0,8)){
-      const label=['П'+groove.id,groove.widthKind==='width'?'ширина '+mm(groove.width):'габарит '+mm(groove.width),'глубина '+mm(groove.depth),
-        Number.isFinite(groove.offset)?'отступ '+mm(groove.offset):'',groove.edge,grooveNames[groove.side]].filter(Boolean).join(' · ');
+      const label=['П'+groove.id,groove.widthKind==='width'?documentLabel('ширина ')+mm(groove.width):documentLabel('габарит ')+mm(groove.width),documentLabel('глубина ')+mm(groove.depth),
+        Number.isFinite(groove.offset)?documentLabel('отступ ')+mm(groove.offset):'',groove.edge,grooveNames[groove.side]].filter(Boolean).join(' · ');
       rect(book,32,grooveY,260,16,white);write(book,label,36,grooveY+12,{size:9,maxWidth:235});
       write(book,String(groove.count),286,grooveY+12,{size:9,align:'right'});
       grooveY+=16;
     }
   }
   if(edges.rows.length){
-    const columns=[218,52,62,62,62,84],headerCells=['Кромка','Участков','Чистая, м','Свес, м','Запас, м','К закупке, м'];
+    const columns=[362,82,96],headerCells=[documentLabel('Кромка'),documentLabel('Участков'),documentLabel('Чистая, м')];
     const cells=(values,at,fill)=>{
       let x=32;
       for(const [index,value] of values.entries()){
@@ -275,41 +275,40 @@ function summaryPages(book,report,group,stamp,types,grooves,{cutting={},edgeRese
       }
     };
     const edgeHeader=at=>{
-      sectionTitle(book,'Кромка на партию',32,at,540);
-      write(book,`Свес ${mm(edges.overhangMm)} мм с каждого конца · запас ${mm(edges.reservePercent)}% на метраж со свесом`,36,at+28,{size:9,maxWidth:532});
-      cells(headerCells,at+32,gray);
-      return at+48;
+      sectionTitle(book,documentLabel('Кромка на партию'),32,at,540);
+      cells(headerCells,at+16,gray);
+      return at+32;
     };
     let at=Math.max(grooveY+(groups.length===1&&groups[0].widthKind==='width'?64:0),optionsBottom)+20;
-    if(at>726)at=startPage('summary-detail','Результаты · продолжение');
+    if(at>726)at=startPage('summary-detail',documentLabel('Результаты · продолжение'));
     at=edgeHeader(at);
     for(const row of edges.rows){
-      if(at>774)at=edgeHeader(startPage('summary-detail','Результаты · продолжение'));
+      if(at>774)at=edgeHeader(startPage('summary-detail',documentLabel('Результаты · продолжение')));
       const bandDimensions=[row.width,row.thickness].filter(Number.isFinite).map(mm).join(' × ');
-      const band=row.material+(bandDimensions?' · '+bandDimensions+' мм':'');
-      cells([band,row.segments,...[row.cleanMetres,row.overhangMetres,row.reserveMetres,roundEdgePurchaseMetres(row.purchaseMetres)].map(measure)],at,white);
+      const band=row.material+(bandDimensions?' · '+bandDimensions+documentLabel(' мм'):'');
+      cells([band,row.segments,measure(row.cleanMetres)],at,white);
       at+=16;
     }
     for(const line of edges.warnings.flatMap(warning=>wrap(warning,532,9))){
-      if(at>774)at=startPage('summary-detail','Результаты · продолжение');
+      if(at>774)at=startPage('summary-detail',documentLabel('Результаты · продолжение'));
       write(book,line,36,at+12,{size:9});
       at+=12;
     }
   }
   if(types.length>4||groups.length>8||infoLines.length>10){
-    let at=startPage('summary-detail','Результаты · продолжение');
+    let at=startPage('summary-detail',documentLabel('Результаты · продолжение'));
     const add=(title,lines)=>{
       if(!lines.length)return;
       for(const [index,line] of lines.entries()){
-        if(at>774)at=startPage('summary-detail','Результаты · продолжение');
+        if(at>774)at=startPage('summary-detail',documentLabel('Результаты · продолжение'));
         if(!index||at===page.productionCuttingHeaderBounds.bottom+20){sectionTitle(book,title,32,at,540);at+=16;}
         rect(book,32,at,540,16,white);write(book,line,36,at+12,{size:9,maxWidth:530});at+=16;
       }
       at+=12;
     };
-    add('Кромки',types.slice(4).map((type,i)=>['Тип '+(i+5),mm(type.thickness)+' мм',type.material].join(' · ')));
-    add('Пазы',groups.slice(8).map(g=>['П'+g.id,'ширина '+mm(g.width),'глубина '+mm(g.depth),'отступ '+mm(g.offset),g.edge,grooveNames[g.side],String(g.count)+' шт.'].filter(Boolean).join(' · ')));
-    add('Информация',infoLines.slice(10));
+    add(documentLabel('Кромки'),types.slice(4).map((type,i)=>[documentLabel('Тип ')+(i+5),mm(type.thickness)+documentLabel(' мм'),type.material].join(' · ')));
+    add(documentLabel('Пазы'),groups.slice(8).map(g=>['П'+g.id,documentLabel('ширина ')+mm(g.width),documentLabel('глубина ')+mm(g.depth),documentLabel('отступ ')+mm(g.offset),g.edge,grooveNames[g.side],String(g.count)+documentLabel(' шт.')].filter(Boolean).join(' · ')));
+    add(documentLabel('Информация'),infoLines.slice(10));
   }
 }
 
@@ -340,6 +339,10 @@ function piecesOnPage(rows,start,y,nameWidth){
   }
   return end;
 }
+function mapPosition(row){
+  const machining=row.placement.cncMachining;
+  return row.position+cncFaceSuffix(machining?.topFace,machining?.backOperations);
+}
 function grooveTag(book,cx,baseline,size,count){
   for(let i=0;i<Math.min(count,2);i++){
     const x=cx+i*size*.3,h=size*.42;
@@ -348,7 +351,7 @@ function grooveTag(book,cx,baseline,size,count){
 }
 function drawRows(book,rows,x,y,columns,{map=false,edgeIndexes,cutting={},rowStart=0}={}){
   const width=columns.reduce((sum,value)=>sum+value,0),headerHeight=map?16:18,headSize=map?7.6:11;
-  const headers=map?['#','Длина','Ширина','Кол-во','ДО']:['#','Длина','Ширина','Кол-во','Поворот','Наименование','ДО'];
+  const headers=map?['#',documentLabel('Длина'),documentLabel('Ширина'),documentLabel('Кол-во'),documentLabel('ДО')]:['#',documentLabel('Длина'),documentLabel('Ширина'),documentLabel('Кол-во'),documentLabel('Поворот'),documentLabel('Наименование'),documentLabel('ДО')];
   const starts=[x];for(const column of columns)starts.push(starts.at(-1)+column);
   const center=index=>(starts[index]+starts[index+1])/2;
   for(const [i,header] of headers.entries()){
@@ -363,7 +366,7 @@ function drawRows(book,rows,x,y,columns,{map=false,edgeIndexes,cutting={},rowSta
     const bodyFill=map?white:(rowStart+index)%2?light:white;
     for(const [i,column] of columns.entries())rect(book,starts[i],y,column,rowHeight,i===0&&!map?gray:bodyFill);
     const baseline=y+(map?10:14),ref={partNumber:position(p.part),sourceNumbers:row.numbers};
-    write(book,row.position,center(0),baseline+(map?0:3),{size:mainSize,align:'center',maxWidth:columns[0]-6,annotationKind:'cutting-table-cell',column:0,...ref});
+    write(book,mapPosition(row),center(0),baseline+(map?0:3),{size:mainSize,align:'center',maxWidth:columns[0]-6,annotationKind:'cutting-table-cell',column:0,...ref});
     const grooves=cutting.printGrooves===false||map?[]:cuttingMapGrooves(p);
     if(grooves.length){
       const grooveCounts={x:0,y:0};
@@ -389,24 +392,6 @@ function drawRows(book,rows,x,y,columns,{map=false,edgeIndexes,cutting={},rowSta
   }
   return {x,y:top,w:width,h:y-top,columns};
 }
-function partsPages(book,group,stamp,rows,types,cutting,cancelled){
-  const columns=[40,70,70,70,50,200,40];
-  let start=0;
-  while(start<rows.length){
-    if(cancelled())throw new DOMException('Отменено','AbortError');
-    const page=newPage(book,group,'Список деталей · '+group.material,'parts');
-    page.productionCuttingHeaderBounds=header(book,group,stamp);
-    let y=page.productionCuttingHeaderBounds.bottom+20;
-    write(book,'Список деталей',300,y,{size:12,align:'center'});
-    book.line(32,y+5,572,y+5,black,1);
-    y+=10;
-    const end=piecesOnPage(rows,start,y,columns[5]-8);
-    page.productionCuttingTableBounds=drawRows(book,rows.slice(start,end),32,y,columns,{...types,cutting,rowStart:start});
-    page.productionCuttingListedRows=rows.slice(start,end).map(normalizedRow);
-    start=end;
-  }
-}
-
 function hatch(book,rect){
   if(!(rect.w>0&&rect.h>0))return;
   for(let start=-rect.h;start<rect.w;start+=20){
@@ -470,21 +455,68 @@ function dimensionPosition(r,value,size,angle,occupied,edgeBounds,bandBounds){
   return null;
 }
 
+const cncPrintColor=(type,mode)=>mode==='mono'||mode==='outline'?black:cncMachiningMark(type).color;
+
+function cncOperationPaths(machining,r,scale,cutting){
+  if(!machining)return [];
+  const project=([x,y])=>[r.x+x*scale,r.y+r.h-y*scale];
+  const holes=machining.holes.map(({center,diameter,fastenerType})=>{
+    const points=Array.from({length:20},(_,i)=>{
+      const angle=i*Math.PI/10;
+      return project([center[0]+diameter/2*Math.cos(angle),center[1]+diameter/2*Math.sin(angle)]);
+    });
+    return {points,closed:true,color:cncPrintColor(fastenerType,cutting.printMode)};
+  });
+  if(cutting.printGrooves===false)return holes;
+  return [...holes,...machining.grooves.map(loop=>({points:loop.map(project),closed:true,color:cncPrintColor('groove',cutting.printMode)}))];
+}
+
 function drawBlank(book,placement,r,types,cutting,index,scale,drawBorders){
-  const partNumber=position(placement.part),label='#'+partNumber+'.',edges=edgesOf(placement);
+  const partNumber=position(placement.part),machining=placement.cncMachining;
+  const label='#'+partNumber+'.'+cncFaceSuffix(machining?.topFace,machining?.backOperations),edges=edgesOf(placement);
   const coordinates={x:r.x,y:r.y,scale};
-  const grooves=cutting.printGrooves===false?[]:cuttingMapGrooves(placement,coordinates);
+  const grooves=machining||cutting.printGrooves===false?[]:cuttingMapGrooves(placement,coordinates);
   const grooveStrokes=cuttingMapGrooveStrokes(grooves,{x:r.x,y:r.y,width:r.w,height:r.h});
   const outlines=cuttingMapOutlines(placement,coordinates);
-  const occupied=[...grooveStrokes,...outlines].flatMap(segmentBounds);
+  const cncPaths=cncOperationPaths(machining,r,scale,cutting);
+  const occupied=[...grooveStrokes,...outlines,...cncPaths].flatMap(segmentBounds);
   const indexMap=types.edgeIndexes,hasEdges=cutting.printEdgeMarks!==false;
   const mapEdges=hasEdges?cuttingMapEdges({...placement,edges}):[];
-  const edgeMarks=mapEdges.length?cuttingEdgeMarks({...placement,edges:mapEdges},{...coordinates,grooves:grooveStrokes}):[];
+  if(placement.cncOutline){
+    const {outline,cutouts,label:tag}=placement.cncOutline;
+    const project=([x,y])=>[r.x+x*scale,r.y+r.h-y*scale];
+    const contours=[outline,...cutouts].map(points=>({points:points.map(project),closed:true,kind:'outline'}));
+    for(const [i,contour] of contours.entries())path(book,contour.points,{closed:true,width:.62,fill:i?gray:blankFill(placement,cutting,index)});
+    for(const operation of cncPaths)path(book,operation.points,{...operation,width:1,annotationKind:'cnc-machining'});
+    const marks=cuttingEdgeMarks({...placement,edges:mapEdges},{...coordinates,contours,grooves:[]});
+    const labelBounds=[];
+    if(tag){
+      const [x,y]=project([tag.x,tag.y]),size=tag.font*scale,angle=tag.vertical?90:0;
+      const render=(value,offset,font,annotationKind)=>{
+        const [tx,ty]=tag.vertical?[x+offset,y]:[x,y+offset],half=textWidth(value,font)/2;
+        const box=tag.vertical?{left:tx-font*.82,right:tx+1,top:ty-half,bottom:ty+half}:
+          {left:tx-half,right:tx+half,top:ty-font*.82,bottom:ty+1};
+        if(occupied.some(other=>intersects(box,other,1)))return;
+        write(book,value,tx,ty,{size:font,align:'center',angle,partNumber,annotationKind});
+        labelBounds.push(box);
+      };
+      if(size>=4)render(label,-size*.12,size,'cutting-part-position');
+      if(size>=7)render(tag.size,size*1.05,size*.78);
+    }
+    for(const mark of clearCuttingEdgeLabels(marks,labelBounds)){
+      const type=indexMap.get(edgeKey(mark.edge));
+      if(type!==undefined)strokeEdge(book,mark.points,type,{partNumber,width:.85,edgeSide:mark.edge.side});
+    }
+    return;
+  }
+  const contours=placement.cncRectangle?[{kind:'outline',closed:true,points:[[r.x,r.y],[r.x+r.w,r.y],[r.x+r.w,r.y+r.h],[r.x,r.y+r.h]]}]:undefined;
+  const edgeMarks=mapEdges.length?cuttingEdgeMarks({...placement,edges:mapEdges},{...coordinates,grooves:grooveStrokes,contours}):[];
   const edgeBounds=edgeMarks.flatMap(segmentBounds);
   const bandBounds=edgeMarks.map(mark=>markBounds(mark.points));
   const labelBounds=[];
   rect(book,r.x,r.y,r.w,r.h,blankFill(placement,cutting,index),'none');
   for(const outline of outlines)path(book,outline.points,{closed:outline.closed,width:.62,color:muted,annotationKind:'cutting-actual-contour',partNumber});
+  for(const operation of cncPaths)path(book,operation.points,{...operation,width:1,annotationKind:'cnc-machining'});
   for(const groove of grooveStrokes)grooveMark(book,groove,partNumber);
   if(grooves.length)(book.current.productionCuttingGrooveMarks??=[]).push({partNumber,paths:grooves});
   if(drawBorders)border(book,r.x,r.y,r.w,r.h,.6);
@@ -536,7 +568,7 @@ function drawBlank(book,placement,r,types,cutting,index,scale,drawBorders){
 }
 
 function cutPhase(cut){
-  return cut.stage.startsWith('trim-')?'Обрезка':cut.stage==='strip'?'Отделить полосы':'Раскрой деталей';
+  return cut.stage.startsWith('trim-')?documentLabel('Обрезка'):cut.stage==='strip'?documentLabel('Отделить полосы'):documentLabel('Раскрой деталей');
 }
 function cutPhaseText(cuts){
   const groups=[];
@@ -545,11 +577,10 @@ function cutPhaseText(cuts){
     if(previous?.title===title)previous.last=sequence;
     else groups.push({title,first:sequence,last:sequence});
   }
-  return groups.map(({title,first,last})=>`${title} Р${first}${first!==last?'–Р'+last:''}`).join(' · ');
+  return groups.map(({title,first,last})=>`${title} Р${first}${first!==last?documentLabel('–Р')+last:''}`).join(' · ');
 }
 
-// Strip numbers live in the map margins. If neighbouring cuts leave too
-// little space, the detailed sequence remains the source of every number.
+// Label strips in the map margins when the numbers fit without overlap.
 function printStripNumber(book,cut,map,[a,b],used,rightDatum){
   if(cut.stage!=='strip')return;
   const size=7,text='Р'+cut.sequence,length=textWidth(text,size),horizontal=cut.axis==='y';
@@ -562,57 +593,45 @@ function printStripNumber(book,cut,map,[a,b],used,rightDatum){
   used.push(box);
 }
 
-function printCutSequence(book,group,sheet,stamp,cancelled){
-  const steps=cuttingOperatorSteps(sheet),columns=[37,102,134,257],x=32,font=8.5,leading=10,limit=805;
-  let i=0;
-  while(i<steps.length){
-    if(cancelled())throw new DOMException('Отменено','AbortError');
-    const title=`Порядок резов · карта ${sheet.number}`;
-    const page=newPage(book,group,`${group.material} · ${title}`,'map-cuts');
-    page.productionCuttingContinuation=true;page.productionCuttingSheet=sheet;
-    page.productionCuttingCutRows=[];
-    page.productionCuttingHeaderBounds=header(book,group,stamp);
-    let y=page.productionCuttingHeaderBounds.bottom+21;
-    write(book,title,x,y,{size:12});y+=17;
-    write(book,`База ${cuttingOriginOnRight(sheet.origin)?'справа':'слева'}. Размеры в положении на карте, без пропила. Обрезка указана вместе с пропилом.`,x,y,{size:9,maxWidth:530});y+=10;
-    const top=y;
-    let left=x;
-    for(const [index,label] of ['Рез','Что взять','Действие','Что получится'].entries()){
-      rect(book,left,y,columns[index],16,gray);
-      write(book,label,left+4,y+11,{size:9,maxWidth:columns[index]-8});left+=columns[index];
-    }
-    y+=16;
-    let phase=null;
-    while(i<steps.length){
-      const step=steps[i],cut=sheet.cuts[i],nextPhase=cutPhase(cut);
-      const sides=cuttingCutSides(sheet.origin,cut.axis);
-      const kept=cut.keep==='before'?0:1;
-      const action=step.trim?`Снять ${sides[1-kept]} ${mm(step.measure)} мм`
-        :`Отделить ${sides[kept]} ${mm(step.measure)} мм`;
-      const results=step.results.map(result=>result.text.replace(/ → рез (\d+)/u,' · → Р$1'));
-      const input=step.inputText.replace(/^После реза (\d+) · /u,'Р$1 ');
-      const row=['Р'+step.sequence,input,action,results.join('\n')];
-      const lines=row.map((value,index)=>wrap(value,columns[index]-8,font));
-      const h=Math.max(...lines.map(cell=>cell.length))*leading+5;
-      if(y+h+(nextPhase!==phase?16:0)>limit&&page.productionCuttingCutRows.length)break;
-      if(nextPhase!==phase){sectionTitle(book,nextPhase,x,y,530);phase=nextPhase;y+=16;}
-      left=x;
-      for(const [column,values] of lines.entries()){
-        rect(book,left,y,columns[column],h);
-        for(const [line,value] of values.entries())write(book,value,left+4,y+10+line*leading,{size:font,maxWidth:columns[column]-8,annotationKind:'cutting-operator-step',cutSequence:step.sequence});
-        left+=columns[column];
-      }
-      page.productionCuttingCutRows.push(step.sequence);y+=h;i++;
-    }
-    page.productionCuttingTableBounds={x,y:top,w:530,h:y-top,columns};
+function mapLegend(book,{title,rows},x,y,width,start=0,bottom=567){
+  if(start>=rows.length||y+30>bottom)return {index:start,y};
+  sectionTitle(book,title,x,y,width);
+  y+=16;
+  let index=start;
+  while(index<rows.length&&y+14<=bottom){
+    const {label,band,color}=rows[index],sample=band!==undefined||color;
+    rect(book,x,y,width,14,white);
+    write(book,label,x+5,y+10,{size:8,maxWidth:width-(sample?42:10)});
+    const example=[[x+width-36,y+7],[x+width-5,y+7]];
+    if(band!==undefined)strokeEdge(book,example,band,{width:1});
+    else if(color)path(book,example,{color,width:1.5});
+    index++;y+=14;
   }
+  return {index,y:y+8};
+}
+
+function cncMapLegends(sheet,types,cutting){
+  const bands=cutting.printEdgeMarks===false?[]:types.types.map(({material,thickness},band)=>({band,
+    label:[material,Number.isFinite(thickness)&&mm(thickness)+documentLabel(' мм')].filter(Boolean).join(' · ')}));
+  const en=getLanguage()==='en',say=(ru,value)=>en?value:ru;
+  const operations=new Set();
+  for(const {cncMachining} of sheet.placements){
+    if(!cncMachining)continue;
+    for(const {fastenerType} of cncMachining.holes)operations.add(fastenerType??'hole');
+    if(cutting.printGrooves!==false&&cncMachining.grooves.length)operations.add('groove');
+  }
+  const faces=[];
+  if(sheet.placements.some(p=>p.cncMachining?.topFace==='B'))faces.push({label:say('B · пласть B сверху','B · face B up')});
+  if(sheet.placements.some(p=>p.cncMachining?.backOperations))faces.push({label:say('* · обработки на обороте','* · backside operations')});
+  const machining=[...operations].map(type=>({label:cncMachiningCaption(type,say),color:cncPrintColor(type,cutting.printMode)}));
+  return [{title:documentLabel('Кромки'),rows:bands},{title:say('Обработка сверху','Top-side machining'),rows:[...machining,...faces]}].filter(item=>item.rows.length);
 }
 
 function mapPage(book,group,sheet,stock,stamp,types,colorOrder,options){
   const {cutting={},cuttingPlan}=options;
   const workshop=(cuttingPlan?.optimization?.priority??cutting.optimization)==='workshop';
-  const printSequence=(workshop||cutting.operators)&&sheet.cuts.length>0;
-  const page=newPage(book,group,group.material+' · карта '+sheet.number,'map',sheet);
+  const numberCuts=(workshop||cutting.operators)&&sheet.cuts.length>0;
+  const page=newPage(book,group,group.material+documentLabel(' · карта ')+sheet.number,'map',sheet);
   page.productionCuttingHeaderBounds=header(book,group,stamp,{map:true});
   const top=page.productionCuttingHeaderBounds.bottom+17,scale=Math.min(590/stock.length,(514-top)/stock.width);
   const map={x:37,y:top,w:stock.length*scale,h:stock.width*scale,scale};
@@ -628,7 +647,7 @@ function mapPage(book,group,sheet,stock,stamp,types,colorOrder,options){
     write(book,mm(offcut.width),r.x+r.w/2,r.y+size+1,{size,align:'center',maxWidth:r.w-4,annotationKind:'cutting-offcut-dimension'});
     if(r.h>=17)write(book,mm(offcut.height),r.x+size+1,r.y+r.h/2,{size,angle:90,align:'center',maxWidth:r.h-4,annotationKind:'cutting-offcut-dimension'});
   }
-  for(const [index,placement] of sheet.placements.entries())drawBlank(book,placement,region(placement),types,cutting,colorOrder.get(position(placement.part))??index,scale,stock.kerf>0);
+  for(const [index,placement] of sheet.placements.entries())drawBlank(book,placement,region(placement),types,cutting,colorOrder.get(position(placement.part))??index,scale,stock.kerf>0||Boolean(sheet.toolDiameter));
   border(book,map.x,map.y,map.w,map.h,1.3);
   const rightDatum=cuttingOriginOnRight(sheet.origin),originX=mapX(0);
   const trimSide=stock.trimSides?.[rightDatum?'right':'left']??stock.trim,trimTop=stock.trimSides?.top??stock.trim;
@@ -642,48 +661,63 @@ function mapPage(book,group,sheet,stock,stamp,types,colorOrder,options){
     const at=cuttingSawCenter(cut),a=cut.axis==='x'?point(at,cut.from):point(cut.from,at),b=cut.axis==='x'?point(at,cut.to):point(cut.to,at);
     path(book,[a,b],{width:.46,color:'#494d51',annotationKind:'cutting-saw-line',cutSequence:cut.sequence,
       cutAxis:cut.axis,cutStage:cut.stage,firstWorkingCut:cut===first});
-    if(printSequence)printStripNumber(book,cut,map,[a,b],numberBoxes,rightDatum);
+    if(numberCuts)printStripNumber(book,cut,map,[a,b],numberBoxes,rightDatum);
   }
   const tableX=647,tableWidth=163;
   const rows=partRows(sheet.placements),tableY=top+5;
+  const remainingLegends=[];
+  let legendY=tableY;
   if(cutting.printMapParts!==false){
-    write(book,'Детали',tableX+tableWidth/2,tableY-5,{size:10,align:'center'});
+    write(book,documentLabel('Детали'),tableX+tableWidth/2,tableY-5,{size:10,align:'center'});
     const first=Math.min(rows.length,Math.floor((514-tableY-16)/16));
-    const positionWidth=Math.min(53,Math.max(27,...rows.map(row=>Math.ceil(textWidth(row.position,8)+6))));
+    const positionWidth=Math.min(53,Math.max(27,...rows.map(row=>Math.ceil(textWidth(mapPosition(row),8)+6))));
     const dimensionWidth=(113-positionWidth)/2;
     page.productionCuttingTableBounds=drawRows(book,rows.slice(0,first),tableX,tableY,[positionWidth,dimensionWidth,dimensionWidth,38,12],{map:true,...types,cutting});
     page.productionCuttingRows=rows.slice(0,first).map(normalizedRow);
-    if(first<rows.length)write(book,'Продолжение на следующем листе',tableX,tableY+(first+1)*16+9,{size:7.5,maxWidth:tableWidth});
+    if(first<rows.length)write(book,documentLabel('Продолжение на следующем листе'),tableX,tableY+(first+1)*16+9,{size:7.5,maxWidth:tableWidth});
+    legendY=tableY+(first+1)*16+(first<rows.length?17:8);
+  }
+  if(sheet.toolDiameter){
+    for(const legend of cncMapLegends(sheet,types,cutting)){
+      const drawn=mapLegend(book,legend,tableX,legendY,tableWidth);
+      if(drawn.index<legend.rows.length)remainingLegends.push({legend,start:drawn.index});
+      legendY=drawn.y;
+    }
   }
   const repeat=sheet.repeatQuantity??(cuttingPlan?.quantity!==undefined?1:Math.max(1,Number.isSafeInteger(Number(stamp.quantity))?Number(stamp.quantity):1));
   const maxNumber=Math.max(...group.sheets.map(row=>row.number));
   const totalArea=sheet.placements.reduce((sum,p)=>sum+area(p),0),used=totalArea/(stock.length*stock.width)*100;
-  const stockName=stock.kind==='remnant'||Number.isSafeInteger(stock.quantity)?'   |   '+(stock.kind==='remnant'?'Остаток ':'Лист в наличии ')+clean(stock.id?.split(' [')[0]):'';
+  const stockName=stock.kind==='remnant'||Number.isSafeInteger(stock.quantity)?'   |   '+(stock.kind==='remnant'?documentLabel('Остаток '):documentLabel('Лист в наличии '))+clean(stock.id?.split(' [')[0]):'';
   const footer=map.y+map.h+21;
   book.line(map.x+5,footer,map.x+map.w+5,footer,black,.65);
   const reference=options.sheetReferences?.get(sheet);
-  write(book,(reference?reference+' · ':'')+format(stock)+'  -  '+sheet.number+'  ('+maxNumber+')   |   Кол-во - '+repeat+stockName,map.x+26,footer+15,
+  write(book,(reference?reference+' · ':'')+format(stock)+'  -  '+sheet.number+'  ('+maxNumber+documentLabel(')   |   Кол-во - ')+repeat+stockName,map.x+26,footer+15,
     {size:12,maxWidth:Math.max(160,tableX-map.x-31),annotationKind:'cutting-header'});
-  write(book,'Количество деталей '+sheet.placements.length+'   |   Площадь деталей - '+squareMetres(totalArea)+'   |   '+used.toFixed(3)+' %',map.x+26,footer+30,
+  write(book,documentLabel('Количество деталей ')+sheet.placements.length+documentLabel('   |   Площадь деталей - ')+squareMetres(totalArea)+'   |   '+used.toFixed(3)+' %',map.x+26,footer+30,
     {size:12,maxWidth:Math.max(160,tableX-map.x-31),annotationKind:'cutting-metrics'});
-  if(printSequence){
-    const text=workshop?'Порядок резов — после карты.':'Подробный порядок — в файле «Порядок резов».';
-    write(book,cutPhaseText(sheet.cuts)+' · '+text,map.x+26,footer+45,
+  if(numberCuts){
+    write(book,cutPhaseText(sheet.cuts),map.x+26,footer+45,
       {size:8.5,maxWidth:Math.max(160,tableX-map.x-31),annotationKind:'cutting-sequence-summary'});
+  }
+  if(sheet.toolDiameter){
+    const diameters=sheet.toolDiameters??[sheet.toolDiameter];
+    const title=diameters.length===1?documentLabel('Фреза'):documentLabel('Фрезы');
+    write(book,title+' '+diameters.map(d=>'Ø'+mm(d)).join(' / ')+documentLabel(' мм'),map.x+26,footer+45,
+      {size:9,maxWidth:Math.max(160,tableX-map.x-31)});
   }
   page.productionCuttingMapBounds=map;
   page.productionCuttingMetrics={...cuttingPlanMetrics([sheet]),utilization:used,repeatQuantity:repeat};
-  return {rows,first:page.productionCuttingRows.length,sequence:workshop&&printSequence};
+  return {rows,first:page.productionCuttingRows.length,remainingLegends};
 }
 function mapContinuation(book,group,sheet,stamp,rows,start,types,cutting,cancelled){
   const columns=[40,70,70,70,50,200,40];
   while(start<rows.length){
-    if(cancelled())throw new DOMException('Отменено','AbortError');
-    const page=newPage(book,group,group.material+' · карта '+sheet.number+' · детали','map-detail');
+    if(cancelled())throw new DOMException(documentLabel('Отменено'),'AbortError');
+    const page=newPage(book,group,group.material+documentLabel(' · карта ')+sheet.number+documentLabel(' · детали'),'map-detail');
     page.productionCuttingContinuation=true;page.productionCuttingSheet=sheet;
     page.productionCuttingHeaderBounds=header(book,group,stamp);
     const y=page.productionCuttingHeaderBounds.bottom+28;
-    write(book,'Детали · карта '+sheet.number,302,y-8,{size:12,align:'center'});
+    write(book,documentLabel('Детали · карта ')+sheet.number,302,y-8,{size:12,align:'center'});
     const end=piecesOnPage(rows,start,y,columns[5]-8);
     page.productionCuttingTableBounds=drawRows(book,rows.slice(start,end),32,y,columns,{...types,cutting,rowStart:start});
     page.productionCuttingRows=rows.slice(start,end).map(normalizedRow);
@@ -718,20 +752,26 @@ export async function generateSketchcutDocuments(report,group,options={}){
   const {stamp={},drawingStyle,cutting={},module='all',includeNativeNotes=true,cancelled=()=>false,onProgress=()=>{}}=options;
   const book=new DocumentPages(report,{drawingStyle});
   const factor=cutting.paper==='a3'?Math.SQRT2:1;
-  if(cancelled())throw new DOMException('Отменено','AbortError');
+  if(cancelled())throw new DOMException(documentLabel('Отменено'),'AbortError');
   const placements=modelPlacements(group),types=edgeTypes(placements),rows=partRows(placements);
   const placed=group.sheets.flatMap(sheet=>sheet.placements),grooves=grooving(placed);
   const colorOrder=new Map([...new Set(rows.map(row=>row.position))].map((position,index)=>[position,index]));
   if(includeNativeNotes)appendNativeNotePages(book,report,{module,width:portrait.width*factor,height:portrait.height*factor});
   if(cutting.printMaterialSummary!==false)summaryPages(book,report,group,stamp,types.types,grooves,options);
-  if(cutting.printPartsList!==false)partsPages(book,group,stamp,rows,types,cutting,cancelled);
   for(const sheet of group.sheets){
-    if(cancelled())throw new DOMException('Отменено','AbortError');
-    onProgress(group.material+' · Карта '+sheet.number);await new Promise(resolve=>setTimeout(resolve,0));
-    if(cancelled())throw new DOMException('Отменено','AbortError');
-    const {rows,first,sequence}=mapPage(book,group,sheet,pickStock(group,sheet),stamp,types,colorOrder,options);
+    if(cancelled())throw new DOMException(documentLabel('Отменено'),'AbortError');
+    onProgress(group.material+documentLabel(' · Карта ')+sheet.number);await new Promise(resolve=>setTimeout(resolve,0));
+    if(cancelled())throw new DOMException(documentLabel('Отменено'),'AbortError');
+    const {rows,first,remainingLegends}=mapPage(book,group,sheet,pickStock(group,sheet),stamp,types,colorOrder,options);
     if(cutting.printMapParts!==false&&first<rows.length)mapContinuation(book,group,sheet,stamp,rows,first,types,cutting,cancelled);
-    if(sequence)printCutSequence(book,group,sheet,stamp,cancelled);
+    for(const {legend,start:from} of remainingLegends)for(let start=from;start<legend.rows.length;){
+      if(cancelled())throw new DOMException(documentLabel('Отменено'),'AbortError');
+      newPage(book,group,group.material+documentLabel(' · карта ')+sheet.number+' · '+legend.title,'map-detail');
+      const head=header(book,group,stamp);
+      const {index}=mapLegend(book,legend,32,head.bottom+20,540,start,780);
+      if(index===start)throw Error(documentLabel('Недостаточно места для карты раскроя. Сократите текст штампа.'));
+      start=index;
+    }
   }
   for(const [i,page] of book.pages.entries()){
     if(page.productionCuttingTemplate!==template)continue;

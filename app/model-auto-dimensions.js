@@ -1,6 +1,8 @@
 import * as THREE from '/vendor/three.module.js';
 import {createOverallModel} from './overall-data.js';
 import {originalWorldMatrix} from './explosion.js';
+import {addRunnerHeights} from './document-runner-heights.js';
+import {addShelfMountHeights,isAssemblyMountRail} from './document-shelf-mounts.js';
 import {documentInventoryPart} from './document-inventory-part.js';
 import {isPurchasedDocumentPart} from './document-module-filter.js';
 
@@ -87,12 +89,41 @@ function addSectionDepth(node,world,frames,{left,right,bounds:zone},offset,add){
     new THREE.Vector3(center.x,y,front),'x',-offset*.65,parts);
 }
 
+function shelfDecks(frames){
+  return frames.filter(({interior,node:panel,size:s})=>interior&&!horizontalTrim.test(panel.name)&&s.y<=Math.min(s.x,s.z)*.25)
+    .sort((a,b)=>a.bounds.min.y-b.bounds.min.y);
+}
+
+// A short partition can carry a shelf at one level while taller sections
+// extend behind it. Locate its flanking walls at that shelf's own Y and Z.
+function mountingShelfZones(frames,decks){
+  const zones=new Map();
+  for(const width of ['x','z']){
+    const depth=width==='x'?'z':'x';
+    const walls=frames.filter(({interior,size})=>interior&&size[width]<=Math.min(size.y,size[depth])*.25);
+    for(const {bounds:s} of decks){
+      const near=walls.filter(({bounds:b})=>b.min.y<=s.min.y+precision&&b.max.y>=s.max.y-precision&&overlap(s,b,depth)>minSpan);
+      const left=near.filter(({bounds:b})=>b.max[width]<=s.min[width]+precision);
+      const right=near.filter(({bounds:b})=>b.min[width]>=s.max[width]-precision);
+      if(!left.length||!right.length)continue;
+      const low=Math.max(...left.map(w=>w.bounds.max[width])),high=Math.min(...right.map(w=>w.bounds.min[width]));
+      for(const l of left.filter(w=>w.bounds.max[width]>=low-precision))for(const r of right.filter(w=>w.bounds.min[width]<=high+precision)){
+        const a=l.bounds,b=r.bounds;
+        if(overlap(a,b,depth)<=minSpan)continue;
+        const bounds=new THREE.Box3(a.min.clone().max(b.min),a.max.clone().min(b.max));
+        bounds.min[width]=a.max[width];bounds.max[width]=b.min[width];
+        zones.set(l.node.uuid+':'+r.node.uuid,{left:l,right:r,bounds,width,depth});
+      }
+    }
+  }
+  return [...zones.values()];
+}
+
 function addShelfDimensions(node,world,frames,bounds,add){
   const size=bounds.getSize(new THREE.Vector3());
   const offset=Math.max(8,Math.min(30,size.y*.035));
   const zones=shelfZones(frames,bounds);
-  const decks=frames.filter(({interior,node:panel,size:s})=>interior&&!horizontalTrim.test(panel.name)&&s.y<=Math.min(s.x,s.z)*.25)
-    .sort((a,b)=>a.bounds.min.y-b.bounds.min.y);
+  const decks=shelfDecks(frames);
   for(const bay of zones){
     const {left,right,bounds:zone}=bay;
     const y=zone.max.y;
@@ -129,6 +160,7 @@ function addShelfDimensions(node,world,frames,bounds,add){
       }
     }
   }
+  return zones;
 }
 
 function addEnvelope(kind,node,world,box,add,coordinateMap=null){
@@ -148,14 +180,35 @@ function addEnvelope(kind,node,world,box,add,coordinateMap=null){
 
 // A printed module can face a different direction from its source block.
 // Measure the same panel solids and bays as the viewer, in the drawing frame.
-export function moduleInteriorMeasurements(module,worldToDrawing=new THREE.Matrix4()){
+function moduleFrames(module,worldToDrawing){
   const frames=(module.parts??[]).filter(part=>part.node).map(part=>panelFrame(part.node,module.node,worldToDrawing)).filter(Boolean);
   const bounds=new THREE.Box3();
   for(const frame of frames)bounds.union(frame.bounds);
+  return {frames,bounds};
+}
+
+export function moduleMountingMeasurements(module,worldToDrawing=new THREE.Matrix4()){
+  const {frames,bounds}=moduleFrames(module,worldToDrawing);
+  if(bounds.isEmpty())return [];
+  const entries=[],zones=shelfZones(frames,bounds);
+  addRunnerHeights(module,worldToDrawing,frames,zones,entries,{allCenters:true});
+  // Narrow rails can be mounted flat or upright. They do not bound a clear
+  // shelf opening, but their confirmed wall bores belong on the assembly.
+  const rails=frames.filter(({interior,node,size:s})=>interior&&isAssemblyMountRail(node.name)&&
+    Math.max(s.x,s.z)>=2*Math.max(s.y,Math.min(s.x,s.z)));
+  const decks=[...shelfDecks(frames),...rails];
+  addShelfMountHeights(module,worldToDrawing,frames,mountingShelfZones(frames,decks),decks,entries);
+  return entries;
+}
+
+export function moduleInteriorMeasurements(module,worldToDrawing=new THREE.Matrix4()){
+  const {frames,bounds}=moduleFrames(module,worldToDrawing);
   const entries=[];
-  if(!bounds.isEmpty())addShelfDimensions(module.node,null,frames,bounds,(kind,node,world,a,b,away,offset,parts)=>{
+  if(bounds.isEmpty())return entries;
+  const zones=addShelfDimensions(module.node,null,frames,bounds,(kind,node,world,a,b,away,offset,parts)=>{
     entries.push({kind,a,b,away,offset,value:a.distanceTo(b),parts});
   });
+  addRunnerHeights(module,worldToDrawing,frames,zones,entries);
   return entries;
 }
 

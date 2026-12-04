@@ -53,7 +53,7 @@ function element(e){
   return null;
 }
 const fullHole=h=>point(h.entry,3)&&point(h.direction,3)&&Math.abs(Math.hypot(...h.direction)-1)<.00001&&typeof h.through==='boolean'&&positive(h.diameter)&&positive(h.depth)&&sides.has(h.side)&&Array.isArray(h.uncertain)&&!h.uncertain.length&&(!h.through||point(h.exit,3)&&sides.has(h.exitSide));
-function originalSurface(part,d){
+function originalSurface(part,d,reflectX){
   let valid=true;const mappings=[];
   const angle=sourceTextureAngle(d),cos=Math.cos(angle),sin=Math.sin(angle);
   const visit=node=>{
@@ -70,7 +70,9 @@ function originalSurface(part,d){
         // textureAngle + native contour origin in the identity below.
         if(![a,b,uv.getX(i),uv.getY(i)].every(Number.isFinite)||Math.abs(uv.getX(i)-a)>Math.max(.0001,Math.abs(a)*.000001)||Math.abs(uv.getY(i)-b)>Math.max(.0001,Math.abs(b)*.000001))valid=false;
       }
-      mappings.push([node.geometry.userData?.textureBounds||null,minZ,maxZ,node.material?.userData?.bazisMaterial||'']);
+      let bounds=node.geometry.userData?.textureBounds||null;
+      if(reflectX&&bounds)bounds=[-bounds[2],bounds[1],-bounds[0],bounds[3]];
+      mappings.push([bounds,minZ,maxZ,node.material?.userData?.bazisMaterial||'']);
     }
     for(const child of node.children||[])visit(child);
   };
@@ -83,6 +85,35 @@ function fullArea(op,{groove=false}={}){
   if(!groove)return typeof op.through==='boolean';
   if(!Array.isArray(op.sides)||!op.sides.length||op.sides.some(side=>!sides.has(side))||!point(op.z)||!(op.z[1]>op.z[0])||!positive(op.width))return false;
   return op.sourceKind==='pocket'||Array.isArray(op.section)&&op.section.length>0&&op.section.every(e=>element(e));
+}
+
+const reflectPoint=(p,sum)=>[sum-p[0],...p.slice(1)];
+const reflectLine=(line,sum)=>({...line,a:reflectPoint(line.a,sum),b:reflectPoint(line.b,sum)});
+const polygonLines=points=>points.map((a,i)=>({type:'line',a,b:points[(i+1)%points.length]}));
+const pocketFields=new Set([...identities,...descriptive,'kind','sourceKind','side','sides','points','width','depth','length','z','section','sectionOffset','uncertain','segments']);
+// Some BAZIS copies use X=0 as the opposite edge of the blank. Folding that
+// source frame is safe only if every edge of the machining stays in place
+// on the same face. A native section can skew by a few nanometres, even for
+// a straight pocket. This bound only proves symmetry within ONE feature;
+// comparing two parts still uses the normal precision for all dimensions.
+function symmetricLines(lines,sum){
+  if(!Array.isArray(lines)||lines.length!==4||lines.some(e=>e?.type!=='line'||!point(e.a)||!point(e.b)))return false;
+  const close=(p,q)=>Math.abs(sum-p[0]-q[0])<=.000005&&Math.abs(p[1]-q[1])<=.000005;
+  const remaining=lines.slice();
+  for(const e of lines){
+    const index=remaining.findIndex(f=>(close(e.a,f.a)&&close(e.b,f.b))||(close(e.a,f.b)&&close(e.b,f.a)));
+    if(index===-1)return false;
+    remaining.splice(index,1);
+  }
+  return true;
+}
+function canFoldPocketFrame(d){
+  const width=d.dimensions[0];
+  if(roundedGeometry(d.origin[0]+width,'x')!==0||d.textureDirection!==2||sourceTextureAngle(d)!==0||
+    d.holes.length||d.butts.length||d.cutouts.length||d.clipPlanes.length||!d.grooves.length)return false;
+  return symmetricLines(d.contour,width)&&d.loops.every(loop=>symmetricLines(polygonLines(loop),width))&&d.grooves.every(g=>
+    g.sourceKind==='pocket'&&Object.keys(g).every(field=>pocketFields.has(field))&&g.side===g.sides[0]&&g.sides.every(side=>side==='A'||side==='B')&&
+    symmetricLines(g.section,-width)&&symmetricLines(g.segments,width)&&symmetricLines(polygonLines(g.points),width));
 }
 
 /** Exact manufacturing identity. Missing source fields, uncertain machining,
@@ -104,9 +135,14 @@ export function productionPanelKey(part){
   // Scale/reflection metadata, when present, cannot be discarded as a mere
   // placement. Ordinary rotation/translation of a cabinet does not affect cuts.
   for(let node=part.node;node;node=node.parent)for(const scale of [node.userData?.originalScale||[1,1,1],node.scale?.toArray?.()||[1,1,1]])if(!point(scale,3)||scale.some(n=>n!==1))return null;
-  const surfaces=originalSurface(part,d);if(!surfaces)return null;
+  const reflectX=canFoldPocketFrame(d),width=d.dimensions[0];
+  const surfaces=originalSurface(part,d,reflectX);if(!surfaces)return null;
+  const nativeOrigin=reflectX?[-d.origin[0]-width,d.origin[1]]:d.origin;
+  const grooves=reflectX?d.grooves.map(g=>({...g,points:g.points.map(p=>reflectPoint(p,width)),segments:g.segments.map(e=>reflectLine(e,width)),section:g.section.map(e=>reflectLine(e,0))})):d.grooves;
+  const faceLoops=reflectX?d.loops.map(loop=>ring(loop.map(p=>reflectPoint(p,width)))):loops;
+  const faceContour=reflectX?d.contour.map(e=>element(reflectLine(e,width))):contour;
   const area=op=>({...canonical(machining(op)),points:ring(op.points),...(op.boundaryPoints?{boundaryPoints:op.boundaryPoints}:{}),...(op.segments?{segments:sorted(op.segments.map(element))}:{})});
-  return key({material:clean(part.material||d.material),dimensions:d.dimensions,nativeOrigin:d.origin,zOffset:d.zOffset??0,surfaces,textureDirection:d.textureDirection??null,textureAngle:d.textureAngle??null,loops:loops.sort(),contour:sorted(contour),holes:sorted(d.holes.map(h=>canonical(machining(h)))),grooves:sorted(d.grooves.map(area)),cutouts:sorted(d.cutouts.map(area)),clipPlanes:sorted(d.clipPlanes,'clip-plane'),bands:sorted(bands)});
+  return key({material:clean(part.material||d.material),dimensions:d.dimensions,nativeOrigin,zOffset:d.zOffset??0,surfaces,textureDirection:d.textureDirection??null,textureAngle:d.textureAngle??null,loops:faceLoops.sort(),contour:sorted(faceContour),holes:sorted(d.holes.map(h=>canonical(machining(h)))),grooves:sorted(grooves.map(area)),cutouts:sorted(d.cutouts.map(area)),clipPlanes:sorted(d.clipPlanes,'clip-plane'),bands:sorted(bands)});
 }
 
 /** A frame needs complete component machining and the complete collector

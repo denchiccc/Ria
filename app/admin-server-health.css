@@ -1,0 +1,10 @@
+.admin-server-health{margin:20px 0;padding:18px 20px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.admin-server-health h2{margin:0 0 14px;font-size:20px}
+.server-health-values{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:16px}
+.server-health-values section{min-width:0}
+.server-health-values h3{margin:0;font-size:14px}
+.server-health-values strong{display:block;margin:4px 0;font-size:24px;line-height:1.2}
+.server-health-values meter{display:block;width:100%;max-width:260px;height:.75rem;accent-color:var(--accent)}
+.server-health-values meter[hidden]{display:none}
+.admin-server-health p{margin:7px 0 0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.admin-server-health>p:empty{display:none}

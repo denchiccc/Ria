@@ -1,3 +1,5 @@
+import {contourBandOffsets} from './document-edge-allowance.js';
+
 const EPS=1e-4,TURN=Math.PI*2;
 const positive=n=>Number.isFinite(n)&&n>0;
 const point=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
@@ -195,9 +197,8 @@ function topologyClearance(source,shifted,adjusted,joins){
  * centres and true signed offset radii; no unchanged box replaces a failure. */
 export function curvedBlankAdjustment(part,width,height,settings={}){
   if(!settings||typeof settings!=='object')return null;
-  const d=part?.drawing,contour=d?.contour,subtract=settings.subtractEdges===true,jointing=settings.jointing===true;
+  const d=part?.drawing,contour=d?.contour;
   if(!positive(width)||!positive(height)||!d||d.error||d.bent||part.node?.userData?.bentPanel||d.clipPlanes?.length||!Array.isArray(d.butts))return null;
-  if(jointing&&(!positive(settings.jointingAllowance)||settings.jointingAllowance>100))return null;
   if(!Array.isArray(contour)||contour.length<3||contour.length>512||!contour.every(e=>e&&typeof e==='object')||!contour.some(e=>e.type==='arc'))return null;
   if(d.loops!==undefined&&(!Array.isArray(d.loops)||d.loops.length!==1||!Array.isArray(d.loops[0])||d.loops[0].length<3||!d.loops[0].every(point)))return null;
   const vertices=[],adjacent=[],edges=[];
@@ -239,14 +240,10 @@ export function curvedBlankAdjustment(part,width,height,settings={}){
   }
   const original=supports(ordered,sign);
   if(!isConvex&&(ordered.length<4||!simpleRegular(original,sign)))return null;
-  const bands=new Map();
-  for(const band of d.butts){
-    if(!Number.isInteger(band?.element)||band.element<0||band.element>=contour.length||subtract&&!positive(band.thickness))return null;
-    if(bands.has(band.element)&&subtract&&Math.abs(bands.get(band.element)-band.thickness)>1e-8)return null;
-    bands.set(band.element,band.thickness);
-  }
+  const offsetsByElement=contourBandOffsets(d.butts,contour,settings);
+  if(!offsetsByElement)return null;
   const shifted=ordered.map(edge=>{
-    const delta=bands.has(edge.index)?(jointing?settings.jointingAllowance:0)-(subtract?bands.get(edge.index):0):0;
+    const delta=offsetsByElement.get(edge.index)??0;
     if(edge.type==='arc')return {...edge,delta,radius:edge.radius+delta*Math.sign(sign*edge.sweep)};
     const dx=edge.b[0]-edge.a[0],dy=edge.b[1]-edge.a[1],length=Math.hypot(dx,dy),normal=[sign*dy/length,-sign*dx/length];return {...edge,normal,delta,at:dot(normal,edge.a)+delta};
   });
@@ -265,6 +262,6 @@ export function curvedBlankAdjustment(part,width,height,settings={}){
   else if(!simpleRegular(adjusted,sign)||!topologyClearance(original,shifted,adjusted,joins))return null;
   const blank=bounds(adjusted),newWidth=blank.max[0]-blank.min[0],newHeight=blank.max[1]-blank.min[1];if(!positive(newWidth)||!positive(newHeight))return null;
   const zero=n=>Math.abs(n)<1e-9?0:n;
-  const blankBoundary=isConvex?null:adjusted.map(edge=>({type:edge.type,index:edge.index,a:edge.a.slice(),b:edge.b.slice(),...(edge.type==='arc'?{c:edge.c.slice(),radius:edge.radius,sweep:edge.sweep}:{})}));
+  const blankBoundary=isConvex&&!settings.includeBoundary?null:adjusted.map(edge=>({type:edge.type,index:edge.index,a:edge.a.slice(),b:edge.b.slice(),...(edge.type==='arc'?{c:edge.c.slice(),radius:edge.radius,sweep:edge.sweep}:{})}));
   return {...settings,sourceWidth:width,sourceHeight:height,width:newWidth,height:newHeight,offsets:{left:zero(-blank.min[0]),right:zero(blank.max[0]-width),bottom:zero(-blank.min[1]),top:zero(blank.max[1]-height)},method:isConvex?'convex-arc-offset':'simple-arc-offset',blankBounds:blank,...(blankBoundary?{blankBoundary}:{})};
 }

@@ -1,8 +1,9 @@
+import {documentLabel} from './document-locale.js';
 export function machiningType(op){
-  if(op.kind==='cutout'||op.sides?.includes('A')&&op.sides?.includes('B'))return 'Сквозной вырез';
-  if(op.sourceKind==='pocket')return 'Углубление';
-  if(op.section?.some(e=>e.type!=='line'))return 'Фигурная обработка';
-  return 'Паз / выборка по траектории';
+  if(op.kind==='cutout'||op.sides?.includes('A')&&op.sides?.includes('B'))return documentLabel('Сквозной вырез');
+  if(op.sourceKind==='pocket')return documentLabel('Углубление');
+  if(op.section?.some(e=>e.type!=='line'))return documentLabel('Фигурная обработка');
+  return documentLabel('Паз / выборка по траектории');
 }
 export function machiningBounds(points){
   const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);

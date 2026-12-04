@@ -6,6 +6,8 @@
 import {isProfilePart,specialPanelKind} from './document-panel-kinds.js';
 import {convexBlankAdjustment} from './document-convex-blank.js';
 import {curvedBlankAdjustment} from './document-curved-blank.js';
+import {bandBlankAmounts,hasNativeBandSettings} from './document-edge-allowance.js';
+import {documentLabel} from './document-locale.js';
 import {rotateCuttingPoint,rotateCuttingSide} from './document-cutting-orientation.js';
 import {compileGrainGrid,validGrainGridCells} from './document-cutting-grain-grid.js';
 import {clipPolygonByPlane} from './clip-polygon.js';
@@ -42,7 +44,13 @@ export function cuttingPartSettings(part,defaults,parts={},materials={}){
     :typeof material?.respectGrain==='boolean'?material.respectGrain:defaults.respectGrain!==false;
   const jointing=typeof override.jointing==='boolean'?override.jointing:defaults.jointing===true;
   const jointingAllowance=jointing?settingNumber(Object.hasOwn(override,'jointingAllowance')?override.jointingAllowance:defaults.jointingAllowance):null;
-  return {subtractEdges,respectGrain,jointing,jointingAllowance,
+  // Manual settings saved before selecting BAZIS remain dormant in model
+  // mode. A per-operation override made in that mode is deliberate.
+  const modelMode=defaults.edgeSettingsMode==='model'&&part.drawing?.butts?.some(hasNativeBandSettings)
+    ?{edgeSettingsMode:'model',modelSubtractEdges:override.modelSubtractEdges!==false||typeof override.subtractEdges!=='boolean',
+      modelJointing:override.modelJointing!==false||typeof override.jointing!=='boolean'}
+    :{};
+  return {subtractEdges,respectGrain,jointing,jointingAllowance,...modelMode,
     ...(Object.hasOwn(override,'glueAllowance')?{glueAllowance:settingNumber(override.glueAllowance)}:{})};
 }
 
@@ -239,8 +247,11 @@ function blankBoundary(drawing,width,height){
 function edgeSizeAdjustment(part,width,height,settings){
   const offsets=Object.fromEntries(sides.map(side=>[side,0]));
   const result={sourceWidth:width,sourceHeight:height,width,height,offsets,...settings};
-  if(!settings.subtractEdges&&!settings.jointing)return {adjustment:result};
   const drawing=part.drawing||{},butts=drawing.butts||[];
+  if(settings.edgeSettingsMode==='model'&&part.drawing&&!drawing.error&&Array.isArray(butts)){
+    const values=butts.map(band=>bandBlankAmounts(band,settings));
+    if(values.every(value=>value.delta===0))return {adjustment:result};
+  }else if(!settings.subtractEdges&&!settings.jointing)return {adjustment:result};
   const invalid=reason=>({error:{code:'edge-adjustment',reason:`Размер заготовки не рассчитан: ${reason}`}});
   const figured=reason=>{
     const adjustment=convexBlankAdjustment(part,width,height,settings)||curvedBlankAdjustment(part,width,height,settings);
@@ -253,32 +264,35 @@ function edgeSizeAdjustment(part,width,height,settings){
   if(butts.length&&!boundary)return invalid('контур неполный или незамкнутый; кромка может покрывать сторону частично.');
   const grouped=Object.fromEntries(sides.map(side=>[side,[]]));
   for(const [index,butt] of butts.entries()){
+    const amounts=bandBlankAmounts(butt,settings);
     const segment=Number.isInteger(butt?.element)?drawing.contour?.[butt.element]:null,points=contourPoints(segment);
     if(!points.length)return invalid(`не прочитано назначение кромки ${index+1}.`);
     const side=edgeSide(points,width,height);
     if(segment.type!=='line'||side==='contour'){
-      if(boundary.records[butt.element].restricted.length)return figured(`кромка ${index+1} на фигурном внешнем участке; прямоугольный размер неоднозначен.`);
+      if((settings.edgeSettingsMode!=='model'||amounts.delta!==0)&&boundary.records[butt.element].restricted.length)return figured(`кромка ${index+1} на фигурном внешнем участке; прямоугольный размер неоднозначен.`);
       continue;
     }
-    if(settings.subtractEdges&&!positive(butt.thickness))return invalid(`не указана корректная толщина кромки ${index+1}.`);
+    if(!Number.isFinite(amounts.deduction))return invalid(`не указана корректная толщина кромки ${index+1}.`);
+    if(!Number.isFinite(amounts.allowance))return invalid(`не указан корректный припуск на прифуговку кромки ${index+1}.`);
     const axis=side==='left'||side==='right'?1:0,length=axis===1?height:width,values=points.map(p=>p[axis]);
     const from=Math.min(...values),to=Math.max(...values);
     if(from<-.025||to>length+.025||to-from<EPS)return invalid(`неоднозначный участок кромки ${index+1}.`);
-    grouped[side].push({from:Math.max(0,from),to:Math.min(length,to),thickness:butt.thickness});
+    grouped[side].push({from:Math.max(0,from),to:Math.min(length,to),...amounts});
   }
   const sideNames={left:'слева',bottom:'снизу',right:'справа',top:'сверху'};
   for(const side of sides){
     const ranges=grouped[side];if(!ranges.length)continue;
+    if(settings.edgeSettingsMode==='model'&&ranges.every(range=>range.delta===0))continue;
     if(boundary.restricted.has(side))return figured(`фигурный внешний участок ${sideNames[side]} меняет габарит; размер требует проверки.`);
-    const thickness=ranges[0].thickness;
-    if(settings.subtractEdges&&ranges.some(range=>Math.abs(range.thickness-thickness)>EPS))return invalid(`разная толщина кромок ${sideNames[side]}; нельзя применить один вычет к стороне.`);
+    const delta=ranges[0].delta;
+    if(ranges.some(range=>Math.abs(range.delta-delta)>EPS))return invalid(`разная толщина кромок или припуск ${sideNames[side]}; нельзя применить один вычет к стороне.`);
     ranges.sort((a,b)=>a.from-b.from||a.to-b.to);
     for(const span of boundary.bySide[side]){
       let covered=span.from;
       for(const range of ranges){if(range.to<=covered+.025)continue;if(range.from>covered+.025)break;covered=Math.max(covered,range.to);if(covered>=span.to-.025)break;}
       if(covered<span.to-.025)return invalid(`кромка ${sideNames[side]} покрывает сторону частично; размер требует проверки.`);
     }
-    offsets[side]=(settings.jointing?settings.jointingAllowance:0)-(settings.subtractEdges?thickness:0);
+    offsets[side]=delta;
   }
   result.width=width+offsets.left+offsets.right;result.height=height+offsets.bottom+offsets.top;
   if(!positive(result.width)||!positive(result.height))return invalid('после вычета кромки размер должен оставаться положительным.');
@@ -287,6 +301,12 @@ function edgeSizeAdjustment(part,width,height,settings){
 
 function sizeAdjustment(part,width,height,{respectGrain,...settings}){
   const result=edgeSizeAdjustment(part,width,height,settings);
+  if(result.adjustment&&settings.edgeSettingsMode==='model'){
+    const amounts=(part.drawing?.butts??[]).map(band=>bandBlankAmounts(band,settings));
+    const allowances=new Set(amounts.map(band=>band.allowance).filter(positive));
+    Object.assign(result.adjustment,{subtractEdges:amounts.some(band=>band.deduction>0),
+      jointing:allowances.size>0,jointingAllowance:allowances.size===1?allowances.values().next().value:null});
+  }
   if(result.error||!Object.hasOwn(settings,'glueAllowance'))return result;
   const {adjustment}=result,allowance=settings.glueAllowance;
   const offsets=Object.fromEntries(sides.map(side=>[side,adjustment.offsets[side]+allowance]));
@@ -300,7 +320,7 @@ function sizeAdjustment(part,width,height,{respectGrain,...settings}){
 export function documentBlankSize(part,settings={}){
   const [width,height]=part.drawing?.dimensions||part.dimensions||[];
   if(!positive(width)||!positive(height))return {error:{code:'invalid-size',reason:'Не прочитаны размеры заготовки.'}};
-  if(settings.jointing&&(!positive(settings.jointingAllowance)||settings.jointingAllowance>100))return {error:{code:'edge-adjustment',reason:'Не указан корректный припуск на прифуговку.'}};
+  if(settings.jointing&&!(settings.edgeSettingsMode==='model'&&settings.modelJointing!==false)&&(!positive(settings.jointingAllowance)||settings.jointingAllowance>100))return {error:{code:'edge-adjustment',reason:'Не указан корректный припуск на прифуговку.'}};
   if(Object.hasOwn(settings,'glueAllowance')&&!validCuttingGlueAllowance(settings.glueAllowance))return {error:{code:'glue-adjustment',reason:'Не указан корректный припуск на склейку.'}};
   return sizeAdjustment(part,width,height,settings);
 }
@@ -1151,9 +1171,90 @@ function workshopChoiceScore({metrics,stripChanges,separated=0}){
   return [...score.slice(0,5),stripChanges,separated,...score.slice(5)];
 }
 
-function finalizeCuttingSheets(sheets,machine,priority,layoutVersion,partOrder){
+// An area or height-first search can find an efficient sheet by taking a
+// tall blank from its left edge. Reorder whole guillotine columns of that
+// solution, keeping each column's grain, inner cuts and offcuts together.
+function moveVerticalPartsRight(source,{machine,stripOrder,partOrder='none'}){
+  const horizontal=1,vertical=2,grouped=4;
+  const shapes=new Map();
+  for(const part of source.placements){
+    const orientation=part.height>part.width+EPS?vertical:horizontal;
+    shapes.set(part.regionId,orientation|(part.grainGroup?grouped:0));
+  }
+  const shape=region=>region?(shapes.get(region.id)??0):0;
+  const byInput=new Map();
+  for(let i=source.cuts.length-1;i>=0;i--){
+    const cut=source.cuts[i];
+    byInput.set(cut.input.id,cut);
+    shapes.set(cut.input.id,shape(cut.before)|shape(cut.after));
+  }
+  if(!(shapes.get('sheet')&horizontal)||!(shapes.get('sheet')&vertical))return source;
+  const leaders=new Map(),visited=new Set(),onRight=source.origin==='top-right';
+  const movable=cut=>cut?.axis==='x'&&cut.keep==='before'&&cut.before&&cut.after&&!isTrim(cut)
+    &&(stripOrder==='none'||cut.stage!=='strip');
+  for(const first of source.cuts){
+    if(visited.has(first)||!movable(first))continue;
+    const cuts=[],columns=[];
+    let cut=first;
+    while(movable(cut)&&cut.stage===first.stage){
+      cuts.push(cut);columns.push(cut.before);visited.add(cut);
+      cut=byInput.get(cut.after.id);
+    }
+    columns.push(cuts.at(-1).after);
+    // Keep any empty end of the stock at its original end. Purely vertical
+    // columns follow columns containing horizontal blanks in physical map X.
+    const occupied=columns.filter(shape);
+    if(!occupied.some(region=>shape(region)&horizontal))continue;
+    const ordered=occupied.slice().sort((a,b)=>(onRight?-1:1)*(Number(shape(a)===vertical)-Number(shape(b)===vertical)));
+    if(ordered.every((rect,i)=>rect===occupied[i]))continue;
+    let i=0;
+    leaders.set(first,{cuts,columns:columns.map(rect=>shape(rect)?ordered[i++]:rect)});
+  }
+  if(!leaders.size)return source;
+  const sheet={...source,cuts:[]},regions=new Map([['sheet',source.cuts[0].input]]),emitted=new Set();
+  for(const cut of source.cuts){
+    if(emitted.has(cut))continue;
+    let input=regions.get(cut.input.id);
+    const reordered=leaders.get(cut);
+    if(reordered){
+      // Detach all columns before any internal crosscut consumes them.
+      for(const [index,separator] of reordered.cuts.entries()){
+        const column=reordered.columns[index];
+        const divided=recordCut(sheet,input,'x',input.x+column.width,separator.kerf,'before',separator.stage);
+        regions.set(column.id,divided.before);
+        input=divided.after;
+        emitted.add(separator);
+      }
+      regions.set(reordered.columns.at(-1).id,input);
+    }else{
+      const moved=recordCut(sheet,input,cut.axis,input[cut.axis]+(cut.at-cut.input[cut.axis]),cut.kerf,cut.keep,cut.stage,cut.partNumber);
+      if(cut.before)regions.set(cut.before.id,moved.before);
+      if(cut.after)regions.set(cut.after.id,moved.after);
+    }
+  }
+  if(sheet.cuts.some(cut=>!cutFitsMachine(machine,cut)))return source;
+  const shifts=new Map();
+  sheet.placements=[];
+  for(const part of source.placements){
+    const {x,y,id}=regions.get(part.regionId);
+    if(part.grainGroup){
+      const key=JSON.stringify([part.grainGroup.id,part.copyNumber??1]),dx=x-part.x,dy=y-part.y;
+      const previous=shifts.get(key);
+      if(previous&&(Math.abs(previous.dx-dx)>EPS||Math.abs(previous.dy-dy)>EPS))return source;
+      shifts.set(key,{dx,dy});
+    }
+    sheet.placements.push({...part,x,y,regionId:id});
+  }
+  sheet.leftovers=source.leftovers.map(rect=>({...rect,...regions.get(rect.id)}));
+  if(stripOrder!=='none'&&stripOrderChanges([sheet])>stripOrderChanges([source]))return source;
+  if(partOrder!=='none'&&partOrderChanges([sheet],partOrder)>partOrderChanges([source],partOrder))return source;
+  return sheet;
+}
+
+function finalizeCuttingSheets(sheets,group,priority,layoutVersion){
+  const {machine,partOrder}=group;
   if(layoutVersion<4)return sheets;
-  return sheets.map(sheet=>{
+  const compactedSheets=sheets.map(sheet=>{
     const compacted=compactTrailingStrip(sheet,machine);
     if(compacted!==sheet&&partOrder&&partOrderChanges([compacted],partOrder)>partOrderChanges([sheet],partOrder))return sheet;
     if(compacted===sheet||priority!=='workshop')return compacted;
@@ -1161,10 +1262,11 @@ function finalizeCuttingSheets(sheets,machine,priority,layoutVersion,partOrder){
     const handling=sheet=>workshopScore(cuttingPlanMetrics([sheet])).slice(0,3);
     return lowerScore(handling(sheet),handling(scheduled))?sheet:scheduled;
   });
+  return layoutVersion>=5?compactedSheets.map(sheet=>moveVerticalPartsRight(sheet,group)):compactedSheets;
 }
 
 function applyCuttingChoice(group,choice,assessment,baselineId,layoutVersion){
-  group.sheets=finalizeCuttingSheets(choice.sheets,group.machine,assessment.priority,layoutVersion,group.partOrder);
+  group.sheets=finalizeCuttingSheets(choice.sheets,group,assessment.priority,layoutVersion);
   group.unplaced.push(...choice.unplaced);
   group.stockUsage=stockUsage(group.sheets);
   const compacted=group.sheets.some((sheet,index)=>sheet!==choice.sheets[index]);
@@ -1176,7 +1278,7 @@ function applyCuttingChoice(group,choice,assessment,baselineId,layoutVersion){
 function selectWorkshopChoices(assessments,budget,layoutVersion){
   const ceiling=Math.min(MAX_WORKSHOP_EXTRA_SHEETS,budget+1);
   const allMetrics=(choices,priority)=>cuttingPlanMetrics(choices.flatMap(({sheets},index)=>
-    finalizeCuttingSheets(sheets,assessments[index].group.machine,priority,layoutVersion,assessments[index].group.partOrder)));
+    finalizeCuttingSheets(sheets,assessments[index].group,priority,layoutVersion)));
   const neutral=workshopChoiceScore({metrics:cuttingPlanMetrics([]),stripChanges:0});
   let states=new Map([['0/0',{extraSheets:0,extraPurchases:0,score:neutral,selection:null}]]);
   for(const {best,choices} of assessments){
@@ -1377,10 +1479,10 @@ function stockUsage(sheets){
 }
 
 /** report.parts contains one entry per physical instance; no deduplication by id. */
-export function createCuttingPlan(report,{module=null,materials={},kerf=4,trim=10,origin='top-left',layoutVersion=4,subtractEdges=false,jointing=false,jointingAllowance=null,parts={},optimization='balanced',workshopExtraSheets=0,grainGroups:requestedGrainGroups=[],quantity=1,direction='auto',stripOrder='none',partOrder='none',minStripWidth=0,maxCutLength=0}={}){
+export function createCuttingPlan(report,{module=null,materials={},kerf=4,trim=10,origin='top-left',layoutVersion=5,edgeSettingsMode='manual',subtractEdges=false,jointing=false,jointingAllowance=null,parts={},optimization='balanced',workshopExtraSheets=0,grainGroups:requestedGrainGroups=[],quantity=1,direction='auto',stripOrder='none',partOrder='none',minStripWidth=0,maxCutLength=0}={}){
   const input=cuttingMaterials(report,module),settingErrors=[],warnings=[];
   origin=origin==='top-right'?'top-right':'top-left';
-  layoutVersion=[1,2,3].includes(layoutVersion)?layoutVersion:4;
+  layoutVersion=[1,2,3,4].includes(layoutVersion)?layoutVersion:5;
   optimization=optimizationPriority(optimization);
   const workshop=optimization==='workshop',workshopAssessments=[];
   workshopExtraSheets=workshop?settingNumber(workshopExtraSheets):0;
@@ -1413,10 +1515,10 @@ export function createCuttingPlan(report,{module=null,materials={},kerf=4,trim=1
   subtractEdges=subtractEdges===true;jointing=jointing===true;
   const inheritedAllowance=jointingAllowance;
   jointingAllowance=jointing?settingNumber(jointingAllowance):null;
-  const sizeSettings={subtractEdges,jointing,jointingAllowance};
+  const sizeSettings={subtractEdges,jointing,jointingAllowance,...(edgeSettingsMode==='model'?{edgeSettingsMode}:{})};
   const individuallyConfigured=included.flatMap(m=>m.parts).filter(part=>{const saved=storedSetting(parts,cuttingPartKey(part));return saved&&saved.signature===cuttingPartSignature(part)&&['subtractEdges','jointing','jointingAllowance','glueAllowance'].some(key=>Object.hasOwn(saved,key));}).length;
   const materialSizeOverrides=included.some(material=>typeof storedSetting(materials,material.key)?.subtractEdges==='boolean');
-  const sizeModeLabel=individuallyConfigured||materialSizeOverrides?['Размер заготовки рассчитывается по настройкам материала и детали',individuallyConfigured?`Индивидуальных настроек деталей: ${individuallyConfigured}`:''].filter(Boolean).join('. '):[subtractEdges?'С вычетом толщины кромок':'По габаритам модели без вычета кромок',...(jointing?[`Прифуговка: +${jointingAllowance} мм на каждую кромимую сторону`]:[])].join('; ');
+  const sizeModeLabel=edgeSettingsMode==='model'?documentLabel('Подрезка и прифуговка из БАЗИС с учётом ручных настроек'):individuallyConfigured||materialSizeOverrides?['Размер заготовки рассчитывается по настройкам материала и детали',individuallyConfigured?`Индивидуальных настроек деталей: ${individuallyConfigured}`:''].filter(Boolean).join('. '):[subtractEdges?'С вычетом толщины кромок':'По габаритам модели без вычета кромок',...(jointing?[`Прифуговка: +${jointingAllowance} мм на каждую кромимую сторону`]:[])].join('; ');
   const globalInvalid=settingErrors.some(error=>['kerf','trim','quantity','minStripWidth','maxCutLength','workshopExtraSheets'].includes(error.field));
   const groups=included.map(material=>{
     const configured=settingsFor(material,materials,kerf,trim,origin);settingErrors.push(...configured.errors);
@@ -1435,7 +1537,7 @@ export function createCuttingPlan(report,{module=null,materials={},kerf=4,trim=1
       const grouped=groupedPartKeys.has(cuttingPartKey(part)),respectGrain=grouped||effective.respectGrain;
       // The group validator reports diagonal grain and keeps all of its members together.
       if(respectGrain&&!grouped&&grain.known&&!grain.axis){group.unplaced.push({part,code:'grain-angle',reason:grain.reason,grain});return;}
-      if(effective.jointing&&(!positive(effective.jointingAllowance)||effective.jointingAllowance>100)){
+      if(effective.jointing&&!effective.modelJointing&&(!positive(effective.jointingAllowance)||effective.jointingAllowance>100)){
         const reason=`${cuttingPartNumber(part)||part.name}: введите припуск на прифуговку больше 0 и не более 100 мм на каждую кромимую сторону.`;
         settingErrors.push({field:'jointingAllowance',partKey:cuttingPartKey(part),reason});group.unplaced.push({part,code:'sheet-settings',reason});return;
       }
@@ -1485,3 +1587,10 @@ export function createCuttingPlan(report,{module=null,materials={},kerf=4,trim=1
 
 // Shared cut geometry for recalculating the physical cuts after a manual edit.
 export {recordCut,preparedSheet,finishSheet,cutFitsMachine,stockUsage};
+
+export function nextCuttingStockId(rows, kind){
+  const prefix=kind==='sheet'?'Л':'О';
+  let number=1;
+  while(rows.some(row=>row.id===prefix+number))number++;
+  return prefix+number;
+}

@@ -145,7 +145,7 @@ export function collectFrameFacadeDrawings(report,{module='all'}={}){
       if(hx<-.1||hy<-.1||hx>width+.1||hy>height+.1){warnings.push('Отверстие за пределами рамки не показано.');continue;}
       const key=[hx,hy,hole.diameter,hole.depth,face,hole.fastenerKey||''].map(v=>typeof v==='number'?Math.round(v*100):v).join(':');
       if(seen.has(key))continue;seen.add(key);
-      holes.push({x:hx,y:hy,left:hx,right:round(width-hx),bottom:hy,top:round(height-hy),diameter:hole.diameter,depth:hole.depth,through:!!hole.through,face,side:hole.side,sourceName:clean(hole.name),partNumber:part.displayNumber||part.number,partSourceId:part.sourceId,sourceHoleId:hole.id,hinge:!!hole.fastenerKey&&hingeName.test(hole.fastenerName||''),fastenerKey:hole.fastenerKey,fastenerName:clean(hole.fastenerName),fastenerSourceId:hole.fastenerSourceId,worldDirection:dir.toArray(),plane:position.dot(viewNormal),uncertain:hole.uncertain||[]});
+      holes.push({x:hx,y:hy,left:hx,right:round(width-hx),bottom:hy,top:round(height-hy),diameter:hole.diameter,depth:hole.depth,through:!!hole.through,face,side:hole.side,sourceName:clean(hole.name),partNumber:part.displayNumber||part.number,partSourceId:part.sourceId,sourceHoleId:hole.id,hinge:!!hole.fastenerKey&&hingeName.test(hole.fastenerName||''),fastenerKey:hole.fastenerKey,fastenerName:clean(hole.fastenerName),fastenerSourceId:hole.fastenerSourceId,worldEntry:position.toArray(),worldDirection:dir.toArray(),plane:position.dot(viewNormal),uncertain:hole.uncertain||[]});
     }
     holes.sort((a,b)=>a.y-b.y||a.x-b.x||a.diameter-b.diameter);
     holes.forEach((hole,i)=>{hole.number=`О${i+1}`;});

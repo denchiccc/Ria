@@ -1,3 +1,4 @@
+import {documentLabel,documentMessage} from './document-locale.js';
 import {projectPoint,viewSize} from './drawing-data.js';
 
 const EPS=.025;
@@ -9,7 +10,7 @@ export function drawingBands(d){
   return (d.butts||[]).flatMap((butt,i)=>{
     const contour=Number.isInteger(butt.element)?d.contour[butt.element]:null;
     if(!contour?.points?.length||contour.points.some(p=>!p.every(Number.isFinite)))return [];
-    return [{label:`Кр${i+1}`,contourId:contour.id,material:butt.material||'Материал не указан',thickness:butt.thickness,points:contour.points}];
+    return [{label:`Кр${i+1}`,contourId:contour.id,material:butt.material||documentLabel('Материал не указан'),thickness:butt.thickness,points:contour.points}];
   });
 }
 
@@ -57,15 +58,15 @@ export function bandsInView(d,side){
 }
 
 export function bandDescription(band,format){
-  return `${band.label} · ${band.location} · ${band.material.replace(/[\r\n]+/g,' · ')} · ${band.thickness>0?format(band.thickness)+' мм':'толщина не указана'}`;
+  return `${band.label} · ${documentLabel(band.location)} · ${band.material.replace(/[\r\n]+/g,' · ')} · ${band.thickness>0?format(band.thickness)+documentLabel(' мм'):documentLabel('толщина не указана')}`;
 }
 
 export function bandNote(d,side){
   const all=drawingBands(d),unread=(d.butts?.length||0)-all.length;
-  if(unread)return `Не удалось привязать к контуру назначений кромки: ${unread}.`;
-  if(!all.length)return 'Кромка не назначена в модели.';
-  if(!bandsInView(d,side).length)return side==='A'||side==='B'?'На этом виде нет закромлённых участков.':'На этом торце кромка не назначена.';
-  return 'Кр — закромлённый участок. Стороны указаны для текущего вида.';
+  if(unread)return documentMessage`Не удалось привязать к контуру назначений кромки: ${unread}.`;
+  if(!all.length)return documentLabel('Кромка не назначена в модели.');
+  if(!bandsInView(d,side).length)return side==='A'||side==='B'?documentLabel('На этом виде нет закромлённых участков.'):documentLabel('На этом торце кромка не назначена.');
+  return documentLabel('Кр — закромлённый участок. Стороны указаны для текущего вида.');
 }
 
 // Wrap before escaping, so long material names also fit in the downloaded SVG.

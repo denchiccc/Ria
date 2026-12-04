@@ -1,3 +1,4 @@
+import {documentLabel} from './document-locale.js';
 import * as THREE from '/vendor/three.module.js';
 import {originalWorldMatrix} from './assembly-data.js';
 import {isDrawingFloor} from './room-names.js';
@@ -69,7 +70,7 @@ export function createDocumentModelLocator(reportOrRoot){
   function project({targetNodes=[],partNodes=[],width=144,height=66}={}){
     const targets=asNodes(targetNodes),parts=asNodes(partNodes);
     if(!shapes.length||!targets.size)return null;
-    const detail=parts.size>0,label=detail?(parts.size===1?'Деталь в модели':'Детали в модели'):'Блок в модели';
+    const detail=parts.size>0,label=detail?(parts.size===1?documentLabel('Деталь в модели'):documentLabel('Детали в модели')):documentLabel('Блок в модели');
     const inset=2,caption=detail?11:9,modelWidth=projected.right-projected.left,modelHeight=projected.bottom-projected.top;
     const scale=Math.min((width-inset*2)/Math.max(modelWidth,1),(height-caption-inset*2)/Math.max(modelHeight,1));
     const dx=(width-modelWidth*scale)/2-projected.left*scale,dy=caption+(height-caption-modelHeight*scale)/2-projected.top*scale;

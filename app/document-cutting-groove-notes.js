@@ -1,3 +1,4 @@
+import {documentLabel} from './document-locale.js';
 import {cuttingGrooveLegendRows,drawCuttingGrooveLegend} from './document-cutting-groove-labels.js';
 import {mm} from './drawing-svg.js';
 
@@ -23,7 +24,7 @@ export function compactCuttingGrooveLegend(legend){
 
 /** Optional free space is used first. Continuations retain the original map's
  * physical sheet number; neither the map nor its dimensions are shrunk. */
-export function appendCuttingGrooveNotes(book,layout,{x=28,y=80,w=786,bottom=540,newPage,title='Обработки на карте раскроя'}={}){
+export function appendCuttingGrooveNotes(book,layout,{x=28,y=80,w=786,bottom=540,newPage,title=documentLabel('Обработки на карте раскроя')}={}){
   const legend=compactCuttingGrooveLegend(layout.legend),missing=layout.unplaced||[];
   if(!legend.length&&!missing.length)return y;
   const current=book.current,area=book.area;let cursor=y,started=false;
@@ -36,8 +37,8 @@ export function appendCuttingGrooveNotes(book,layout,{x=28,y=80,w=786,bottom=540
   const heading=()=>{
     if(started)return;
     book.current.cuttingGrooveNotes=true;
-    book.text(hasCutouts?'Пазы и вырезы · размеры и отступы':'Пазы · ширина, глубина и отступы',x,cursor+9,8,true,'#333333');
-    book.text('Отступы — от края заготовки на карте до ближайшей границы '+(hasCutouts?'обработки.':'паза.'),x,cursor+21,7.5,false,'#444444');
+    book.text(hasCutouts?documentLabel('Пазы и вырезы · размеры и отступы'):documentLabel('Пазы · ширина, глубина и отступы'),x,cursor+9,8,true,'#333333');
+    book.text(documentLabel('Отступы — от края заготовки на карте до ближайшей границы ')+(hasCutouts?documentLabel('обработки.'):documentLabel('паза.')),x,cursor+21,7.5,false,'#444444');
     cursor+=29;started=true;
   };
   const fit=height=>{if(cursor+height+(started?0:29)>bottom)begin();heading();};
@@ -51,7 +52,7 @@ export function appendCuttingGrooveNotes(book,layout,{x=28,y=80,w=786,bottom=540
     cursor+=5;
   };
   const unplacedRows=missing.map(row=>{
-    const part=[row.partNumber?'№'+row.partNumber:'',row.partName,row.blankWidth&&row.blankHeight?'На карте: ширина '+mm(row.blankWidth)+' мм · высота '+mm(row.blankHeight)+' мм':'',row.locationText].filter(Boolean).join(' · ');
+    const part=[row.partNumber?'№'+row.partNumber:'',row.partName,row.blankWidth&&row.blankHeight?documentLabel('На карте: ширина ')+mm(row.blankWidth)+documentLabel(' мм · высота ')+mm(row.blankHeight)+documentLabel(' мм'):'',row.locationText].filter(Boolean).join(' · ');
     return {...row,legendText:row.text+' · '+part};
   });
   const rows=[...legend,...unplacedRows].sort((a,b)=>Number(a.key.slice(1))-Number(b.key.slice(1)));

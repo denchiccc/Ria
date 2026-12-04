@@ -1,3 +1,4 @@
+import {anchorCandidates} from './cutting-anchor-candidates.js';
 import {
   cuttingEdges, cuttingPartKey, cuttingPartNumber, cuttingPlanMetrics, cutFitsMachine,
   finishSheet, preparedSheet, recordCut, scheduleWorkshopCuts, stockUsage
@@ -329,6 +330,7 @@ function placeUnplaced(plan,group,edit,legacyStripSchedule){
   const row=unplacedRow(group,edit),target=group.sheets.find(sheet=>sheet.number===edit.targetSheetNumber);
   if(!row?.manualPlacement||!target)throw new Error('Неразмещённая деталь или лист изменились. Выберите их заново.');
   const part=positionPart(row.manualPlacement,edit,target.stock);
+  delete part.keepRotation;
   validateBounds([part],target.stock);
   if(target.placements.some(item=>!separated(item,part,target.stock.kerf)))throw placementConflict();
   const updated=buildEditedSheet(target,[...target.placements,part],group,undefined,legacyStripSchedule);
@@ -343,8 +345,9 @@ function unplacePart(plan,group,edit,legacyStripSchedule){
   if(placement.grainGroup){
     throw new Error('Деталь входит в группу подбора текстуры. Её нельзя снять с листа отдельно.');
   }
-  const manualPlacement={...placement,x:0,y:0,regionId:null};
-  const {part,width,height,rotation,grain,copyNumber}=placement;
+  const detached=edit.rotate?positionPart(placement,{x:0,y:0,rotate:true},source.stock):placement;
+  const manualPlacement={...detached,x:0,y:0,regionId:null,...(edit.rotate?{keepRotation:true}:{})};
+  const {part,width,height,rotation,grain,copyNumber}=detached;
   const row={part,width,height,rotation,grain,code:'manual-unplaced',reason:'Деталь снята с листа вручную.',
     ...(copyNumber!==undefined?{copyNumber}:{}),manualPlacement};
   const updated=buildEditedSheet(source,source.placements.filter(part=>part!==placement),group,undefined,legacyStripSchedule);
@@ -413,41 +416,6 @@ export function editCuttingPlan(plan,edit,{legacyStripSchedule=false}={}){
   const updatedByInput=new Map(targetParts.map((part,index)=>[part,updatedTarget.placements[index]]));
   const sheets=group.sheets.map(sheet=>sheet===target?updatedTarget:sheet===source?updatedSource:sheet);
   return updatePlan(plan,group,sheets,editResult(moved.map(part=>updatedByInput.get(part))));
-}
-
-// Iterate the Cartesian product in increasing distance without materializing
-// every pair. A row becomes available when the first position of the previous
-// row is popped, and the next column becomes available within that same row.
-function* anchorCandidates(xs,ys,x,y){
-  const heap=[];
-  function push(i,j){
-    if(i>=xs.length||j>=ys.length)return;
-    const value={i,j,x:xs[i],y:ys[j],distance:(xs[i]-x)**2+(ys[j]-y)**2};
-    let index=heap.length;
-    heap.push(value);
-    while(index){
-      const parent=(index-1)>>1;
-      if(heap[parent].distance<=value.distance)break;
-      heap[index]=heap[parent];index=parent;
-    }
-    heap[index]=value;
-  }
-  push(0,0);
-  while(heap.length){
-    const first=heap[0],last=heap.pop();
-    if(heap.length){
-      let index=0;
-      for(let child=1;child<heap.length;child=index*2+1){
-        if(heap[child+1]?.distance<heap[child].distance)child++;
-        if(heap[child].distance>=last.distance)break;
-        heap[index]=heap[child];index=child;
-      }
-      heap[index]=last;
-    }
-    yield first;
-    if(first.j===0)push(first.i+1,0);
-    push(first.i,first.j+1);
-  }
 }
 
 const crossAxis=axis=>axis==='x'?'y':'x';
@@ -611,7 +579,7 @@ export function findUnplacedCuttingEdit(plan,materialKey,targetSheetNumber,place
   const {sourceIndex,copyNumber,partKey}=placementIdentity(placement);
   const edit={kind:'place-unplaced',materialKey,targetSheetNumber,sourceIndex,copyNumber,partKey};
   if(unplacedRow(group,edit)?.manualPlacement!==placement)return null;
-  const rotations=[false,true].filter(rotate=>cuttingPlacementOrientation(placement,stock,rotate));
+  const rotations=(placement.keepRotation?[false]:[false,true]).filter(rotate=>cuttingPlacementOrientation(placement,stock,rotate));
   // Start in an already separated rectangle. Small offcuts first preserve
   // the largest free rectangles for other parts.
   const pockets=[...leftovers].sort((a,b)=>a.width*a.height-b.width*b.height||a.y-b.y||a.x-b.x);

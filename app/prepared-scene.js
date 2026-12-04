@@ -47,6 +47,7 @@ export async function loadPreparedScene(base, model, signal, onProgress, {
   queuedFallbackMs,
   serverOnly = false,
   onPreparing,
+  onPreview,
 } = {}) {
   const withoutDrawings = model.canCreateDrawings === false;
   const required = serverOnly || withoutDrawings || model.canDownload === false;
@@ -56,6 +57,7 @@ export async function loadPreparedScene(base, model, signal, onProgress, {
   const expensiveGeometry = stats?.holes >= complexModelHoles || stats?.parametricHardware >= complexModelParametricFittings;
   const complex = stats?.objects >= complexModelObjects || expensiveGeometry;
   const waitForPreparation = required || complex || model.bytes >= largeModelBytes;
+  let requestPreview = waitForPreparation && typeof onPreview === 'function';
   const preparationTimeoutMs = timeoutMs ?? (required ? 900000 : complex ? 300000 : downloadTimeoutMs);
   const request = createRequestAbort(signal);
   const requestSignal = request.signal;
@@ -76,7 +78,7 @@ export async function loadPreparedScene(base, model, signal, onProgress, {
       resetIdle();
       const response = await fetch(base + '/scene', {
         cache: 'no-cache', signal: requestSignal,
-        headers: { 'X-Model-Revision': String(model.revision) },
+        headers: { 'X-Model-Revision': String(model.revision), ...(requestPreview ? {'X-Scene-Preview':'1'} : {}) },
       });
       if (response.status === 409) throw sceneError('Модель обновлена. Повторите загрузку.', 409);
       if (response.status === 401 || response.status === 403) throw sceneError('Доступ к модели закрыт. Войдите снова.', response.status);
@@ -97,7 +99,13 @@ export async function loadPreparedScene(base, model, signal, onProgress, {
           geometryPercent = nextPercent;
           reportWait();
         }
-        await response.body?.cancel();
+        if(requestPreview && response.headers.get('X-Scene-Preview')==='1'){
+          const data=await response.json().catch(()=>null);
+          if(data?.modelId===model.id && data.revision===model.revision && data.withoutDrawings===withoutDrawings && data.preview && !requestSignal.aborted){
+            requestPreview=false;
+            void Promise.resolve().then(()=>{if(!requestSignal.aborted)return onPreview(data.preview);}).catch(()=>{});
+          }
+        }else await response.body?.cancel();
         clearTimeout(idleTimer);
         const remainingQueueMs = !required && !expensiveGeometry && queuedFallbackMs !== undefined && queuedSince !== undefined
           ? queuedFallbackMs - (performance.now() - queuedSince)

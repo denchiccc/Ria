@@ -1,3 +1,4 @@
+import {documentLabel,documentMessage} from './document-locale.js';
 import {specialPanelKind} from './document-panel-kinds.js';
 import {cuttingContourPaths} from './document-cutting-contours.js';
 import {edgeContourCutouts,contourFeature} from './drawing-cutouts.js';
@@ -28,11 +29,11 @@ function throughGroove(g,thickness){return g.sides?.includes('A')&&g.sides?.incl
 
 function sourceGeometry(part,width,height,thickness){
   const d=part.drawing,warnings=[],features=[],paths=[];
-  if(!d||d.error||d.bent)return {paths,features,warnings:[d?.bent?'Гнутая деталь: плоский контур не построен.':'Исходный контур не прочитан; показан только габарит.']};
+  if(!d||d.error||d.bent)return {paths,features,warnings:[d?.bent?documentLabel('Гнутая деталь: плоский контур не построен.'):documentLabel('Исходный контур не прочитан; показан только габарит.')]};
   const inside=points=>points.length>=3&&points.every(p=>point(p)&&p[0]>=-EPS&&p[1]>=-EPS&&p[0]<=width+EPS&&p[1]<=height+EPS);
   for(const path of cuttingContourPaths({part,width,height,rotation:0}))paths.push({...path,points:path.points.map(([x,y])=>[x,height-y])});
   const addFeature=(points,{circle,source='contour',boundaryPoints=null,name=''}={})=>{
-    if(!inside(points)){warnings.push('Часть вырезов выходит за исходный габарит или не прочитана; см. чертёж детали.');return;}
+    if(!inside(points)){warnings.push(documentLabel('Часть вырезов выходит за исходный габарит или не прочитана; см. чертёж детали.'));return;}
     if(!validCircle(circle))circle=null;
     const box=circle?{min:circle.center.map(n=>n-circle.radius),max:circle.center.map(n=>n+circle.radius)}:bounds(points);
     const key=pathKey(points);
@@ -68,9 +69,9 @@ function sourceGeometry(part,width,height,thickness){
       if(!features.some(f=>f.key===key||validCircle(f.circle)&&path.points.every(p=>Math.abs(distance(p,f.circle.center)-f.circle.radius)<EPS)&&sameBounds(bounds(path.points),f.bounds)))addFeature(path.points,{...analytic,source:path.source});
     }else for(const cutout of edgeContourCutouts(path.points,[width,height]))addFeature(cutout.points,{...cutout,source:'edge-contour'});
   }
-  if(!paths.some(p=>p.kind==='outline'))warnings.push('Внешний контур не прочитан; габарит показан пунктиром.');
-  if((d.holes||[]).some(h=>!throughHole(h))||(d.grooves||[]).some(g=>!throughGroove(g,thickness)))warnings.push('Глухие и наклонные обработки — в чертеже детали.');
-  if((d.cutouts||[]).some(c=>c.uncertain?.length))warnings.push('Есть вырезы с неполными данными; см. чертёж детали.');
+  if(!paths.some(p=>p.kind==='outline'))warnings.push(documentLabel('Внешний контур не прочитан; габарит показан пунктиром.'));
+  if((d.holes||[]).some(h=>!throughHole(h))||(d.grooves||[]).some(g=>!throughGroove(g,thickness)))warnings.push(documentLabel('Глухие и наклонные обработки — в чертеже детали.'));
+  if((d.cutouts||[]).some(c=>c.uncertain?.length))warnings.push(documentLabel('Есть вырезы с неполными данными; см. чертёж детали.'));
   features.sort((a,b)=>a.bottom-b.bottom||a.left-b.left);features.forEach((f,i)=>f.number=`В${i+1}`);
   return {paths,features,warnings:[...new Set(warnings)]};
 }
@@ -85,26 +86,26 @@ export function collectSpecialPanels(report,{module='all'}={}){
     const kind=specialPanelKind(part);if(!kind)continue;
     const dimensions=part.drawing?.dimensions||part.dimensions||[],valid=dimensions.length===3&&dimensions.every(positive);
     const [width,height,thickness]=valid?dimensions:[null,null,null];
-    const geometry=valid?sourceGeometry(part,width,height,thickness):{paths:[],features:[],warnings:['Исходные габариты не прочитаны.']};
-    const material=clean(part.material||part.drawing?.material)||'Материал не указан',name=clean(part.name)||kinds[kind];
+    const geometry=valid?sourceGeometry(part,width,height,thickness):{paths:[],features:[],warnings:[documentLabel('Исходные габариты не прочитаны.')]};
+    const material=clean(part.material||part.drawing?.material)||documentLabel('Материал не указан'),name=clean(part.name)||kinds[kind];
     const key=JSON.stringify([kind,name,material,...dimensions.map(round),geometry.paths.map(p=>[p.kind,pathKey(p.points)]).sort(),geometry.features.map(f=>[pathKey(f.points),f.circle||null]),geometry.warnings]);
     let record=groups.get(key);
     if(!record){record={kind,name,material,width,height,thickness,parts:[],numbers:[],quantity:0,...geometry};groups.set(key,record);}
-    record.parts.push(part);record.numbers.push(clean(part.number)||'Без номера');record.quantity++;
+    record.parts.push(part);record.numbers.push(clean(part.number)||documentLabel('Без номера'));record.quantity++;
   }
   return [...groups.values()];
 }
 
 function featureText(f){
-  if(f.circle)return `${f.number} · Ø${mm(f.diameter)}; центр: слева ${mm(f.centerLeft)}, снизу ${mm(f.centerBottom)} мм; справа ${mm(f.centerRight)}, сверху ${mm(f.centerTop)} мм.`;
-  return `${f.number} · ${mm(f.width)} × ${mm(f.height)} мм; до габарита выреза: слева ${mm(f.left)}, снизу ${mm(f.bottom)}, справа ${mm(f.right)}, сверху ${mm(f.top)} мм.`;
+  if(f.circle)return documentMessage`${f.number} · Ø${mm(f.diameter)}; центр: слева ${mm(f.centerLeft)}, снизу ${mm(f.centerBottom)} мм; справа ${mm(f.centerRight)}, сверху ${mm(f.centerTop)} мм.`;
+  return documentMessage`${f.number} · ${mm(f.width)} × ${mm(f.height)} мм; до габарита выреза: слева ${mm(f.left)}, снизу ${mm(f.bottom)}, справа ${mm(f.right)}, сверху ${mm(f.top)} мм.`;
 }
 function linePath(book,points,{closed=true,color=ink,width=.65,dash=false}={}){
   for(let i=1;i<points.length;i++)book.line(...points[i-1],...points[i],color,width,dash);
   if(closed&&points.length>2)book.line(...points.at(-1),...points[0],color,width,dash);
 }
 function drawPanel(book,record,{x,y,w,h,features=record.features}){
-  if(!positive(record.width)||!positive(record.height)){book.text('Габариты недоступны',x+8,y+h/2,8,false,muted);return;}
+  if(!positive(record.width)||!positive(record.height)){book.text(documentLabel('Габариты недоступны'),x+8,y+h/2,8,false,muted);return;}
   const scale=Math.min((w-68)/record.width,(h-31)/record.height),pw=record.width*scale,ph=record.height*scale;
   const left=x+18+(w-68-pw)/2,top=y+3+(h-31-ph)/2,bottom=top+ph,right=left+pw;
   const project=([u,v])=>[left+u*scale,bottom-v*scale];
@@ -131,16 +132,16 @@ export function appendSpecialPanelPages(book,report,{module='all'}={}){
   const pageOptions={width:1191,height:842,moduleNumber:typeof module==='string'&&module!=='all'?module:module?.number||''};
   let page,area,cursor,column=0,rowHeight=0,pageIndex=0;
   const begin=()=>{
-    page=book.page('Столешницы и пристенки'+(pageIndex++?' · продолжение':''),'special-panels',pageOptions);area=content(page);
-    const note='Размеры исходных деталей, без вычета кромки. Вид со стороны A; начало координат — слева снизу. В… — сквозные вырезы; привязки в мм.';
+    page=book.page(documentLabel('Столешницы и пристенки')+(pageIndex++?documentLabel(' · продолжение'):''),'special-panels',pageOptions);area=content(page);
+    const note=documentLabel('Размеры исходных деталей, без вычета кромки. Вид со стороны A; начало координат — слева снизу. В… — сквозные вырезы; привязки в мм.');
     cursor=book.paragraph(note,area.x,area.y+8,area.width,7,muted)+7;column=0;rowHeight=0;
   };
   begin();
   const gap=10,cols=Math.min(3,records.length),cardWidth=(area.width-gap*(cols-1))/cols,diagramHeight=records.length===1?260:records.length===2?180:108,leading=9;
   for(const record of records){
     const title=`${record.numbers.join(', ')} · ${kinds[record.kind]}${clean(record.name).toLowerCase()===kinds[record.kind].toLowerCase()?'':' · '+record.name}`;
-    const head=[...wrapDocumentText(title,cardWidth-16,8),...wrapDocumentText(`${positive(record.width)?[record.width,record.height,record.thickness].map(mm).join(' × ')+' мм':'Габариты недоступны'} · ${record.quantity} шт.`,cardWidth-16,7.5),...wrapDocumentText(record.material,cardWidth-16,7)];
-    const detail=(record.features.length?record.features.map(f=>({text:featureText(f),feature:f.number})):[{text:record.warnings.length?'Доступные данные о сквозных вырезах отсутствуют.':'Сквозные вырезы не заданы в модели.'}]).concat(record.warnings.map(text=>({text}))).flatMap(row=>wrapDocumentText(row.text,cardWidth-16,6.8).map(text=>({...row,text})));
+    const head=[...wrapDocumentText(title,cardWidth-16,8),...wrapDocumentText(documentMessage`${positive(record.width)?[record.width,record.height,record.thickness].map(mm).join(' × ')+documentLabel(' мм'):documentLabel('Габариты недоступны')} · ${record.quantity} шт.`,cardWidth-16,7.5),...wrapDocumentText(record.material,cardWidth-16,7)];
+    const detail=(record.features.length?record.features.map(f=>({text:featureText(f),feature:f.number})):[{text:record.warnings.length?documentLabel('Доступные данные о сквозных вырезах отсутствуют.'):documentLabel('Сквозные вырезы не заданы в модели.')}]).concat(record.warnings.map(text=>({text}))).flatMap(row=>wrapDocumentText(row.text,cardWidth-16,6.8).map(text=>({...row,text})));
     let headOffset=0,detailOffset=0,continued=false;
     do{
       // The full heading is retained even for unusually long names. Header-
@@ -158,7 +159,7 @@ export function appendSpecialPanelPages(book,report,{module='all'}={}){
       const x=area.x+column*(cardWidth+gap),y=cursor;
       book.rect(x,y,cardWidth,cardHeight,'#fff','#bac4bd');
       let textY=y+12;
-      if(continued){book.text('Продолжение · '+record.numbers.join(', '),x+8,textY,6.7,true,muted);textY+=leading;}
+      if(continued){book.text(documentLabel('Продолжение · ')+record.numbers.join(', '),x+8,textY,6.7,true,muted);textY+=leading;}
       shownHead.forEach((t,i)=>{book.text(t,x+8,textY, i===0?8:7,i===0,ink);textY+=leading;});
       drawPanel(book,record,{x:x+8,y:textY+2,w:cardWidth-16,h:diagramHeight,features:record.features.filter(f=>visibleFeatures.has(f.number))});
       let detailY=textY+diagramHeight+12;
@@ -166,7 +167,7 @@ export function appendSpecialPanelPages(book,report,{module='all'}={}){
       rowHeight=Math.max(rowHeight,cardHeight);column++;continued=true;
       // Repeat a compact identity for machining continuation; the original long
       // heading has already been fully printed above.
-      if(headOffset>=head.length&&detailOffset<detail.length){head.splice(0,head.length,record.numbers.join(', ')+' · '+kinds[record.kind],`${[record.width,record.height,record.thickness].map(mm).join(' × ')} мм · ${record.quantity} шт.`);headOffset=0;}
+      if(headOffset>=head.length&&detailOffset<detail.length){head.splice(0,head.length,record.numbers.join(', ')+' · '+kinds[record.kind],documentMessage`${[record.width,record.height,record.thickness].map(mm).join(' × ')} мм · ${record.quantity} шт.`);headOffset=0;}
     }while(headOffset<head.length||detailOffset<detail.length);
   }
   return records;

@@ -1,31 +1,32 @@
+import {documentLabel} from './document-locale.js';
 import {DocumentPages} from './document-pages.js';
-import {cuttingOmissions,cuttingOperatorSteps} from './document-supplement-pages.js';
+import {cuttingOmissions} from './document-supplement-pages.js';
 import {cuttingEdges,cuttingPartNumber,cuttingPlanMetrics} from './document-cutting-data.js';
 import {documentFileName} from './document-archive.js';
-import {documentEdgeInventory,roundEdgePurchaseMetres} from './document-edge-inventory.js';
+import {documentEdgeInventory} from './document-edge-inventory.js';
 import {mm} from './drawing-svg.js';
 import {cuttingMapGrooves,cuttingSawCenter} from './document-cutting-map-marks.js';
-import {cuttingOriginOnRight,cuttingTopX} from './document-cutting-orientation.js';
+import {cuttingTopX} from './document-cutting-orientation.js';
 
 const format=stock=>[stock.length,stock.width].map(mm).join(' × ');
 const area=rect=>rect.width*rect.height;
 const metres=value=>value.toLocaleString('ru-RU',{maximumFractionDigits:3});
 const squareMetres=value=>metres(value/1e6);
 const stockFor=(group,sheet)=>sheet.stock??group.sheet;
-const stockType=stock=>stock.kind==='remnant'?'Остаток':Number.isSafeInteger(stock.quantity)?'Лист в наличии':'Лист к закупке';
+const stockType=stock=>stock.kind==='remnant'?documentLabel('Остаток'):Number.isSafeInteger(stock.quantity)?documentLabel('Лист в наличии'):documentLabel('Лист к закупке');
 const stockId=(stock,sheet)=>Number.isSafeInteger(stock.quantity)?[stock.id,stock.quantity>1&&sheet.stockInstance?sheet.stockInstance+'/'+stock.quantity:''].filter(Boolean).join(' '):'';
-const job=(report,stamp)=>[stamp.order?'Заказ '+stamp.order:'',stamp.product||report.title,report.revision?'Редакция '+report.revision:''].filter(Boolean).join(' · ');
+const job=(report,stamp)=>[stamp.order?documentLabel('Заказ ')+stamp.order:'',stamp.product||report.title,report.revision?documentLabel('Редакция ')+report.revision:''].filter(Boolean).join(' · ');
 
 export function prepareCuttingOutput(plan,{minRemnantLength,minRemnantWidth}={}){
   const length=Number(minRemnantLength)||0,width=Number(minRemnantWidth)||0;
-  if(length<0||width<0||![length,width].every(Number.isFinite))throw Error('Минимальные размеры остатков должны быть неотрицательными.');
+  if(length<0||width<0||![length,width].every(Number.isFinite))throw Error(documentLabel('Минимальные размеры остатков должны быть неотрицательными.'));
   if(!length&&!width)return plan;
   return {...plan,groups:plan.groups.map(group=>({...group,sheets:group.sheets.map(sheet=>({...sheet,leftovers:sheet.leftovers.map(rect=>({
     ...rect,scrap:rect.scrap===true||Math.max(rect.width,rect.height)<length||Math.min(rect.width,rect.height)<width
   }))}))}))};
 }
 
-export function cuttingSummaryPages(report,plan,stamp={}, {edgeReservePercent=0,edgeOverhang=0}={}){
+export function cuttingSummaryPages(report,plan,stamp={}){
   const rows=[],usedStock=new Map(),totals={sheets:0,inStock:0,remnants:0,input:0,parts:0,reusable:0,scrap:0,kerfAndTrim:0};
   for(const group of plan.groups){
     for(const sheet of group.sheets){
@@ -53,36 +54,18 @@ export function cuttingSummaryPages(report,plan,stamp={}, {edgeReservePercent=0,
   const percent=totals.input?(totals.parts/totals.input*100).toLocaleString('ru-RU',{maximumFractionDigits:2}):'—';
   const subtitle=[
     job(report,stamp),
-    'Изделий: '+(plan.quantity??1)+' · заготовок: '+plan.placedCount+' · листов к закупке: '+totals.sheets+' · листов в наличии: '+totals.inStock+' · использовано остатков: '+totals.remnants,
-    incomplete?'Комплект неполный · не размещено '+incomplete+' · см. перечень причин':'Все заготовки задания размещены',
-    'Площади, м² · вход '+squareMetres(totals.input)+' · заготовки '+squareMetres(totals.parts)+' · полезные остатки '+squareMetres(totals.reusable)+' · обрезки '+squareMetres(totals.scrap)+' · пропил и подрезка '+squareMetres(totals.kerfAndTrim),
-    'КИМ '+percent+'% · резов '+metrics.cuts+' · длина резов '+mm(metrics.cutLength/1000)+' м · смен направления '+metrics.directionChanges
+    documentLabel('Изделий: ')+(plan.quantity??1)+documentLabel(' · заготовок: ')+plan.placedCount+documentLabel(' · листов к закупке: ')+totals.sheets+documentLabel(' · листов в наличии: ')+totals.inStock+documentLabel(' · использовано остатков: ')+totals.remnants,
+    incomplete?documentLabel('Комплект неполный · не размещено ')+incomplete+documentLabel(' · см. перечень причин'):documentLabel('Все заготовки задания размещены'),
+    documentLabel('Площади, м² · вход ')+squareMetres(totals.input)+documentLabel(' · заготовки ')+squareMetres(totals.parts)+documentLabel(' · полезные остатки ')+squareMetres(totals.reusable)+documentLabel(' · обрезки ')+squareMetres(totals.scrap)+documentLabel(' · пропил и подрезка ')+squareMetres(totals.kerfAndTrim),
+    documentLabel('КИМ ')+percent+documentLabel('% · резов ')+metrics.cuts+documentLabel(' · длина резов ')+mm(metrics.cutLength/1000)+documentLabel(' м · смен направления ')+metrics.directionChanges
   ].filter(Boolean).join('\n');
   const book=new DocumentPages(report);
-  book.table('Сводка раскроя',['Материал','Толщ., мм','Что взять','Формат, мм','Номер остатка','Кол.'],[285,64,90,115,168,64],[...usedStock.values()],{section:'cutting-summary',subtitle});
-  const edges=documentEdgeInventory({parts:plan.groups.flatMap(group=>group.parts)},
-    {quantity:plan.quantity??1,reservePercent:edgeReservePercent,overhangMm:edgeOverhang});
-  if(edges.rows.length)book.table('Кромка на всю партию',['Кромка','Артикул','Участков','Чистая, м','Свес, м','Запас, м','К закупке, м'],
-    [268,104,68,80,76,76,114],edges.rows.map(row=>
-      [row.material,row.code,row.segments,metres(row.cleanMetres),metres(row.overhangMetres),metres(row.reserveMetres),metres(roundEdgePurchaseMetres(row.purchaseMetres))]),
-    {section:'cutting-summary',subtitle:['Свес '+mm(edges.overhangMm)+' мм с каждого конца · запас '+mm(edges.reservePercent)+'% на метраж со свесом',...edges.warnings].join('\n')});
-  if(rows.length)book.table('Полезные остатки после раскроя',['Материал','Карта','Остаток','Размер X, мм','Размер Y, мм','Площадь, м²'],[281,63,112,110,110,110],rows,{section:'cutting-summary',subtitle:job(report,stamp)});
-  return book.pages;
-}
-
-export function cuttingOperatorPages(report,plan,stamp={}){
-  const book=new DocumentPages(report);
-  for(const group of plan.groups){
-    for(const sheet of group.sheets){
-      const stock=stockFor(group,sheet),steps=cuttingOperatorSteps(sheet);
-      if(!steps.length)continue;
-      const title='Порядок резов · карта '+sheet.number;
-      const subtitle=[job(report,stamp),[group.material,stockType(stock),stockId(stock,sheet),format(stock)+' мм'].filter(Boolean).join(' · ')+' · пропил '+mm(stock.kerf)+' мм',
-        `Начало в ${cuttingOriginOnRight(sheet.origin)?'правом':'левом'} верхнем углу. Размеры в положении заготовки на карте, без пропила.`].join('\n');
-      const rows=steps.map((step,index)=>[step.sequence,step.inputText,step.action+'\nДлина реза '+mm(sheet.cuts[index].to-sheet.cuts[index].from)+' мм',step.results.map(result=>result.text).join('\n')]);
-      book.table(title,['Рез','Что взять','Действие','Что получится'],[48,150,310,278],rows,{section:'cutting-operators',subtitle});
-    }
-  }
+  book.table(documentLabel('Сводка раскроя'),[documentLabel('Материал'),documentLabel('Толщ., мм'),documentLabel('Что взять'),documentLabel('Формат, мм'),documentLabel('Номер остатка'),documentLabel('Кол.')],[285,64,90,115,168,64],[...usedStock.values()],{section:'cutting-summary',subtitle});
+  const edges=documentEdgeInventory({parts:plan.groups.flatMap(group=>group.parts)},{quantity:plan.quantity??1});
+  if(edges.rows.length)book.table(documentLabel('Кромка на всю партию'),[documentLabel('Кромка'),documentLabel('Артикул'),documentLabel('Участков'),documentLabel('Чистая, м')],
+    [382,184,100,120],edges.rows.map(row=>[row.material,row.code,row.segments,metres(row.cleanMetres)]),
+    {section:'cutting-summary',subtitle:edges.warnings.join('\n')});
+  if(rows.length)book.table(documentLabel('Полезные остатки после раскроя'),[documentLabel('Материал'),documentLabel('Карта'),documentLabel('Остаток'),documentLabel('Размер X, мм'),documentLabel('Размер Y, мм'),documentLabel('Площадь, м²')],[281,63,112,110,110,110],rows,{section:'cutting-summary',subtitle:job(report,stamp)});
   return book.pages;
 }
 
@@ -93,7 +76,7 @@ const csvValue=value=>{
 };
 
 function cuttingCsv(plan){
-  const rows=[['Материал','Толщина, мм','Карта','Источник листа','Позиция','Деталь','Модуль','Экземпляр','Заготовка X, мм','Заготовка Y, мм','Готовая X, мм','Готовая Y, мм','Поворот, °','Кромка слева','Кромка справа','Кромка сверху','Кромка снизу','Пазы']];
+  const rows=[[documentLabel('Материал'),documentLabel('Толщина, мм'),documentLabel('Карта'),documentLabel('Источник листа'),documentLabel('Позиция'),documentLabel('Деталь'),documentLabel('Модуль'),documentLabel('Экземпляр'),documentLabel('Заготовка X, мм'),documentLabel('Заготовка Y, мм'),documentLabel('Готовая X, мм'),documentLabel('Готовая Y, мм'),documentLabel('Поворот, °'),documentLabel('Кромка слева'),documentLabel('Кромка справа'),documentLabel('Кромка сверху'),documentLabel('Кромка снизу'),documentLabel('Пазы')]];
   for(const group of plan.groups){
     for(const sheet of group.sheets){
       const stock=stockFor(group,sheet);
@@ -103,11 +86,11 @@ function cuttingCsv(plan){
         const rotated=placement.rotation%180!==0;
         const bands=placement.edges??cuttingEdges(part,placement.rotation).edges;
         const edges=side=>bands.filter(edge=>edge.side===side).map(edge=>
-          (edge.material||edge.materialName||edge.name||'Кромка')+(edge.partial?' (часть стороны)':'')).join(' / ');
+          (edge.material||edge.materialName||edge.name||documentLabel('Кромка'))+(edge.partial?documentLabel(' (часть стороны)'):'')).join(' / ');
         rows.push([group.material,group.thickness,sheet.number,[stockType(stock),stockId(stock,sheet),format(stock)].filter(Boolean).join(' · '),cuttingPartNumber(part),part.name,part.module?.number,
           placement.copyNumber??1,mm(placement.width),mm(placement.height),mm(dimensions[rotated?1:0]),mm(dimensions[rotated?0:1]),
           placement.rotation,edges('left'),edges('right'),edges('top'),edges('bottom'),
-          [...new Map(cuttingMapGrooves(placement).map(groove=>[groove.sourceOperationIndex,groove.name||groove.label||'Паз'])).values()].join(' / ')]);
+          [...new Map(cuttingMapGrooves(placement).map(groove=>[groove.sourceOperationIndex,groove.name||groove.label||documentLabel('Паз')])).values()].join(' / ')]);
       }
     }
   }
@@ -154,15 +137,15 @@ export function cuttingExportAttachments(report,plan,{csv=false,dxf=false,dxfOri
   if(!plan?.sheetCount)return [];
   const result=[];
   if(csv){
-    const name='Заготовки раскроя.csv';
-    result.push({name,title:'Заготовки раскроя',archivePath:'02_Раскрой/'+name,blob:new Blob([cuttingCsv(plan)],{type:'text/csv;charset=utf-8'})});
+    const name=documentLabel('Заготовки раскроя.csv');
+    result.push({name,title:documentLabel('Заготовки раскроя'),archivePath:documentLabel('02_Раскрой/')+name,blob:new Blob([cuttingCsv(plan)],{type:'text/csv;charset=utf-8'})});
   }
   if(dxf){
     const base=documentFileName(stamp.order||report.title).slice(0,48);
     let number=0;
     for(const group of plan.groups)for(const sheet of group.sheets){
-      const name=base+'-'+(++number)+'-'+documentFileName(group.material).slice(0,65)+'-карта-'+sheet.number+'.dxf';
-      result.push({name,title:name.slice(0,-4),archivePath:'02_Раскрой/DXF/'+name,blob:new Blob([cuttingDxf(group,sheet,dxfOrigin)],{type:'application/dxf'})});
+      const name=base+'-'+(++number)+'-'+documentFileName(group.material).slice(0,65)+documentLabel('-карта-')+sheet.number+'.dxf';
+      result.push({name,title:name.slice(0,-4),archivePath:documentLabel('02_Раскрой/DXF/')+name,blob:new Blob([cuttingDxf(group,sheet,dxfOrigin)],{type:'application/dxf'})});
     }
   }
   return result;

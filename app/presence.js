@@ -1,6 +1,6 @@
 import {presencePage} from './presence-pages.js';
 
-// Ephemeral tab IDs; no browser storage or visit history. The server retains
+// Ephemeral tab IDs; no browser storage or visit history. The server retains
 // only the latest activity time for a signed-in account.
 export function startPresence(win,doc){
   if(!win.crypto?.getRandomValues||!presencePage(win.location,doc))return ()=>{};

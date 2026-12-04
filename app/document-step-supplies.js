@@ -1,8 +1,9 @@
+import {documentLabel} from './document-locale.js';
 import {groupDocumentHardware} from './document-data.js';
 import {buildProductionHardwareInventory} from './document-production-inventory.js';
 
 const clean=value=>String(value??'').replace(/\s+/g,' ').trim();
-const hardwareKey=row=>JSON.stringify([clean(row.name).toLocaleLowerCase('ru'),clean(row.code),row.unit||'шт.']);
+const hardwareKey=row=>JSON.stringify([clean(row.name).toLocaleLowerCase('ru'),clean(row.code),row.unit||documentLabel('шт.')]);
 const within=(node,parent)=>{for(let current=node;current;current=current.parent)if(current===parent)return true;return false;};
 
 /** Preparation follows confirmed source ancestry. Geometric ownership still

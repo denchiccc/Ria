@@ -51,6 +51,7 @@ export function createCuttingStockUI(container, { request, onSelect, onClose }) 
         <label>Название <input name="name" type="text" maxlength="160" placeholder="По размерам, если пусто" autocomplete="off"></label>
       </div>
       <label class="cutting-stock-check"><input name="trim" type="checkbox"> Обрезать края по настройкам раскроя</label>
+      <p class="documents-option-note">Для уже подрезанной заготовки снимите галочку, чтобы использовать её полный формат.</p>
       <div class="cutting-stock-actions">
         <button type="submit" class="button primary">Сохранить на склад</button>
         <button type="button" class="button secondary" data-action="cancel-edit">Отмена</button>

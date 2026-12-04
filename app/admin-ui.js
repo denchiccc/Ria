@@ -209,7 +209,12 @@ async function load(){
     const lastPage=Math.max(1,Math.ceil(data.total/data.pageSize));if(page>lastPage){page=lastPage;return load();}
     $('admin-pending').textContent=`Заявки пользователей · ${data.summary.pendingConstructors||0}`;
     $('admin-pending').setAttribute('aria-pressed',String(approvalFilter==='pending'));$('admin-all').setAttribute('aria-pressed',String(approvalFilter==='all'));
-    const s=data.summary;$('admin-metrics').replaceChildren(...[['Пользователей',s.users],['Проектов',s.projects],['Хранилище',size(s.usedBytes)]].map(([label,value])=>{const card=el('div','','admin-metric');card.append(el('span',label),el('strong',String(value)));return card;}));
+    const s=data.summary;
+    const metrics=[['Пользователей',s.users],['Моделей всего',s.projects],['Хранилище',size(s.usedBytes)],
+      ['Модели БАЗИС',s.bazisModels],['Модели PRO100',s.pro100Models],['Сохранённые эскизы',s.sketches]];
+    $('admin-metrics').replaceChildren(...metrics.map(([label,value])=>{
+      const card=el('div','','admin-metric');card.append(el('span',label),el('strong',String(value)));return card;
+    }));
     $('admin-users').replaceChildren(...data.users.map(u=>{
       const row=el('button','','admin-person');row.type='button';row.setAttribute('aria-label',`Пользователь ${u.name}, ${u.email}`);row.setAttribute('aria-pressed',String(u.id===selected));
       const who=el('span','','admin-identity');who.append(el('strong',u.name),el('span',u.email),el('small',roleNames[u.role]+(u.isAdmin?' · Администратор':'')));

@@ -1,3 +1,5 @@
+import {partTextBox} from './part-annotations.js';
+
 // Page-space collision geometry shared by automatic dimension placement.
 // Labels are obstacles before paint order is considered; white rectangles
 // must never be used to conceal an intersecting dimension or extension line.
@@ -92,7 +94,7 @@ export function reservedDimensionGeometry(items=[]){
     }else if(item.kind==='rect'&&[item.x,item.y,item.w,item.h].every(Number.isFinite)){
       labels.push({left:item.x,top:item.y,right:item.x+item.w,bottom:item.y+item.h});
     }else if(item.kind==='text'&&[item.x,item.y,item.size].every(Number.isFinite)){
-      labels.push({left:item.x-.8,top:item.y-item.size-.8,right:item.x+dimensionLabelWidth(item.text,item.size)+.8,bottom:item.y+item.size*.25+.8});
+      labels.push(item.angle&&item.assemblyMeasurement==='gap'?partTextBox(item,.8):{left:item.x-.8,top:item.y-item.size-.8,right:item.x+dimensionLabelWidth(item.text,item.size)+.8,bottom:item.y+item.size*.25+.8});
     }
   }
   return {labels,segments};

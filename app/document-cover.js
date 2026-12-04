@@ -1,3 +1,4 @@
+import {documentLabel} from './document-locale.js';
 import * as THREE from '/vendor/three.module.js';
 import {originalWorldMatrix} from './assembly-data.js';
 import {DocumentPages,PAGE_HEIGHT,PAGE_WIDTH,wrapDocumentText} from './document-pages.js';
@@ -116,7 +117,7 @@ export function createDocumentCoverRenderer(report,{width=1000,height=520}={}){
         const camera=settings.projection==='perspective'?cameras.perspective:cameras.orthographic;
         resizeViewerCamera(camera,width/height);
         orbit.update=()=>camera.lookAt(orbit.target);
-        if(!fitViewerCamera(camera,orbit,visualBounds,{direction:settings.direction,up:settings.up,padding:1.06}))throw Error('Не удалось подобрать ракурс для титульного листа.');
+        if(!fitViewerCamera(camera,orbit,visualBounds,{direction:settings.direction,up:settings.up,padding:1.06}))throw Error(documentLabel('Не удалось подобрать ракурс для титульного листа.'));
         if(camera.isPerspectiveCamera)tightenPerspective(camera,visualBounds);
         renderer.render(scene,camera);
         return renderer.domElement;
@@ -158,12 +159,12 @@ export async function documentCoverPreview(report,view,options){
 }
 
 export async function documentCoverPage(report,{title,company,views=['iso','rear']}={}, {cancelled=()=>false,renderPreviews=documentCoverPreviews}={}){
-  const name=(clean(title)||clean(report.title)||'Изделие').slice(0,240);
+  const name=(clean(title)||clean(report.title)||documentLabel('Изделие')).slice(0,240);
   const companyName=clean(company).slice(0,180);
   const rendered=await renderPreviews(report,[views[0]??'iso',views[1]??'rear'],{cancelled});
   if(!rendered||cancelled())return null;
   const book=new DocumentPages(report);
-  const page=book.page(coverTitle,'cover',{width:pageWidth,height:pageHeight});
+  const page=book.page(documentLabel(coverTitle),'cover',{width:pageWidth,height:pageHeight});
   page.items.length=0;
   const heading=textLayout(name,contentWidth,30,3);
   heading.lines.forEach((line,index)=>book.text(line,margin,67+index*heading.size*1.13,heading.size,true,titleColor));
@@ -171,10 +172,10 @@ export async function documentCoverPage(report,{title,company,views=['iso','rear
     book.view(render,{x:margin,y:145+index*279,w:contentWidth,h:258,dimensions:false});
   }
   book.line(margin,723,pageWidth-margin,723,'#9dac9f',.7);
-  book.text('Габариты (Ш × В × Г)',margin,749,11,true,titleColor);
+  book.text(documentLabel('Габариты (Ш × В × Г)'),margin,749,11,true,titleColor);
   const size=rendered[0]?.size;
-  if(size)book.text(size.map(mm).join(' × ')+' мм',margin,776,17,true,titleColor);
-  else book.text('Нет геометрии изделия',margin,776,13,false,titleColor);
+  if(size)book.text(size.map(mm).join(' × ')+documentLabel(' мм'),margin,776,17,true,titleColor);
+  else book.text(documentLabel('Нет геометрии изделия'),margin,776,13,false,titleColor);
   if(companyName){
     const footer=textLayout(companyName,contentWidth,13,2);
     footer.lines.forEach((line,index)=>book.text(line,margin,801+index*footer.size*1.12,footer.size,false,titleColor));
@@ -186,6 +187,6 @@ export async function documentCoverFile(report,settings,{cancelled=()=>false}={}
   const page=await documentCoverPage(report,settings,{cancelled});
   if(!page||cancelled())return null;
   const {documentPDF}=await import('./document-pdf.js');
-  const blob=await documentPDF([page],(clean(settings?.title)||report.title)+' · '+coverTitle,{cancelled});
-  return {title:coverTitle,name:coverFile,archivePath:coverFile,blob};
+  const blob=await documentPDF([page],(clean(settings?.title)||report.title)+' · '+documentLabel(coverTitle),{cancelled});
+  return {title:documentLabel(coverTitle),name:documentLabel(coverFile),archivePath:documentLabel(coverFile),blob};
 }

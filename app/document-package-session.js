@@ -1,24 +1,26 @@
+import {documentLabel,documentMessage} from './document-locale.js';
 import {withRequestTimeout} from './request-abort.js';
 import {documentArchive,documentFileName,documentPDFFileName} from './document-archive.js';
 import {documentProductionOrderData,productionOrderQuantity} from './document-production-order-data.js';
 import {generateProductionDocuments} from './document-production-pages.js';
 import {DocumentPages} from './document-pages.js';
-import {registerMaterialSections} from './document-register-groups.js';
+import {registerMaterialSections,registerCategoryLabel} from './document-register-groups.js';
 import {registerMaterialLines} from './document-register-sheet-stock.js';
 import {createCuttingPlan} from './document-cutting-data.js';
 import {escapeText as esc,mm} from './drawing-svg.js';
+import {dimensionEditScope} from './document-assembly-snap.js';
 
 const sections={
-  procurement:{title:'Ведомости',folder:'01_Ведомости'},
-  parts:{title:'Чертежи деталей',folder:'03_Чертежи'},
-  cutting:{title:'Раскрой',folder:'02_Раскрой'},
-  steps:{title:'Пошаговая сборка',folder:'04_Пошаговая сборка'},
-  assembly:{title:'Общий чертёж',folder:'05_Общий чертёж'},
+  procurement:{get title(){return documentLabel('Ведомости');},get folder(){return documentLabel('01_Ведомости');}},
+  parts:{get title(){return documentLabel('Чертежи деталей');},get folder(){return documentLabel('03_Чертежи');}},
+  steps:{get title(){return documentLabel('Пошаговая сборка');},get folder(){return documentLabel('04_Пошаговая сборка');}},
+  'assembly-classic':{get title(){return documentLabel('Сборочные чертежи');},get folder(){return documentLabel('06_Сборочные чертежи');}},
+  assembly:{get title(){return documentLabel('Общий чертёж');},get folder(){return documentLabel('05_Общий чертёж');}},
 };
 const clean=value=>String(value??'').trim();
 const qty=value=>value===''?NaN:Number(String(value).replace(',','.'));
 const pageSize=16;
-const tabs={materials:'Материалы и фурнитура',parts:'Детали',facades:'Фасады'};
+const tabs={get materials(){return documentLabel('Материалы и фурнитура');},get parts(){return documentLabel('Детали');},get facades(){return documentLabel('Фасады');}};
 const fields={
   materials:[['code','Артикул'],['name','Наименование'],['unit','Ед.'],['quantity','На изделие',true],['orderQuantity','К заказу',true],['note','Примечание']],
   parts:[['positionText','Поз.'],['name','Деталь'],['quantity','Количество',true],['notes','Примечание']],
@@ -48,9 +50,9 @@ function registerData(data,edits){
       row.orderQuantity=productionOrderQuantity(row.quantity*data.productQuantity,row.unit);
     }
     for(const [field,label,number] of fields[tab]){
-      if(number&&(!Number.isFinite(row[field])||row[field]<0||row[field]>1e9))throw Error('Проверьте «'+label+'» в строке «'+row.name+'».');
+      if(number&&(!Number.isFinite(row[field])||row[field]<0||row[field]>1e9))throw Error(documentLabel('Проверьте «')+label+documentLabel('» в строке «')+row.name+'».');
     }
-    if(!clean(row.name))throw Error('Укажите наименование в каждой включённой строке ведомости.');
+    if(!clean(row.name))throw Error(documentLabel('Укажите наименование в каждой включённой строке ведомости.'));
     return row;
   };
   const materials=rows(data,'materials').map(entry=>changed(entry,'materials')).filter(Boolean);
@@ -69,16 +71,16 @@ function registerData(data,edits){
 
 function materialsPages(report,data){
   const book=new DocumentPages(report);
-  const subtitle=[data.title,data.order?'Заказ '+data.order:'',data.productQuantity+' изд.'].filter(Boolean).join(' · ');
+  const subtitle=[data.title,data.order?documentLabel('Заказ ')+data.order:'',data.productQuantity+documentLabel(' изд.')].filter(Boolean).join(' · ');
   for(const {title,groups} of registerMaterialSections(data.materials)){
     const list=[];
     for(const [category,items] of groups){
-      list.push({heading:category});
+      list.push({heading:registerCategoryLabel(category)});
       for(const item of items)for(const [code,name,unit,net,ordered,note] of registerMaterialLines(item)){
         list.push([code,name,unit,net===''?'':mm(net),ordered===''?'':mm(ordered),note]);
       }
     }
-    book.table(title,['Артикул','Наименование','Ед.','На изделие','К заказу','Примечание'],
+    book.table(title,[documentLabel('Артикул'),documentLabel('Наименование'),documentLabel('Ед.'),documentLabel('На изделие'),documentLabel('К заказу'),documentLabel('Примечание')],
       [90,286,45,77,72,216],list,{section:'register-materials',subtitle});
   }
   return book.pages;
@@ -87,9 +89,9 @@ function materialsPages(report,data){
 function facadesPages(report,data){
   if(!data.facades.length)return [];
   const book=new DocumentPages(report);
-  book.table('Ведомость фасадов',['Поз.','Наименование','Материал','Д × Ш, мм','Кол-во','Фрезеровка / примечание'],
+  book.table(documentLabel('Ведомость фасадов'),[documentLabel('Поз.'),documentLabel('Наименование'),documentLabel('Материал'),documentLabel('Д × Ш, мм'),documentLabel('Кол-во'),documentLabel('Фрезеровка / примечание')],
     [65,155,206,102,52,206],data.facades.map(row=>[row.position,row.name,row.material,mm(row.length)+' × '+mm(row.width),mm(row.quantity),row.milling]),
-    {section:'register-facades',subtitle:[data.title,data.order?'Заказ '+data.order:''].filter(Boolean).join(' · ')});
+    {section:'register-facades',subtitle:[data.title,data.order?documentLabel('Заказ ')+data.order:''].filter(Boolean).join(' · ')});
   return book.pages;
 }
 
@@ -111,7 +113,7 @@ export class DocumentPackageSession{
       const entry=this.entries.get(event.target.dataset.packageInclude);
       if(!entry)return;
       entry.included=event.target.checked;
-      this.controls.querySelector('[data-package-download]').disabled=this.docs.busy||![...this.entries.values()].some(item=>item.included);
+      this.controls.querySelector('[data-package-download]').disabled=this.docs.busy||!this.readyEntries().length;
     });
     if(this.editor){
       this.editor.addEventListener('click',event=>this.editorClick(event));
@@ -129,7 +131,7 @@ export class DocumentPackageSession{
   snapshot(){return {entries:this.entries,scopes:this.scopes};}
 
   reset(saved){
-    this.entries=saved?.entries??new Map();
+    this.entries=new Map([...(saved?.entries??[])].filter(([pack])=>Object.hasOwn(sections,pack)));
     this.scopes=saved?.scopes??new Map();
     this.pack=null;
     this.register=null;
@@ -165,16 +167,30 @@ export class DocumentPackageSession{
     if(entry)entry.outputs=outputs.slice();
   }
 
+  clearDrawingOutputs(){
+    for(const entry of this.entries.values())if(entry.files.some(file=>file.pages.some(dimensionEditScope)))delete entry.outputs;
+    this.render();
+  }
+
+  canExport(entry){
+    return !!entry&&(!!entry.workbookData||entry.files.some(file=>file.attachments?.length||
+      file.includePDFInArchive!==false&&this.docs.selectedDocumentPages(file).length));
+  }
+
+  readyEntries(){
+    return [...this.entries].filter(([,entry])=>entry.included&&this.canExport(entry));
+  }
+
   restore(pack){
     const entry=this.entries.get(pack),docs=this.docs;
     if(!entry)return;
+    docs.assemblyEditor.prepare(entry.files,docs.assemblyEditKey());
     docs.files=entry.files;
     docs.workbookData=entry.workbookData;
     docs.$('file').innerHTML=entry.files.map((file,index)=>`<option value="${index}">${esc(file.title)} · ${file.pages.length} л.</option>`).join('');
     docs.$('file-field').hidden=entry.files.length<2;
     docs.selectFile(0);
     docs.$('body').hidden=false;
-    docs.$('pdf').disabled=!!docs.busy;
     docs.$('pdf').textContent=entry.files.length>1||entry.workbookData||entry.files.some(file=>file.attachments?.length)?'Скачать раздел':'Скачать PDF';
     docs.$('status').textContent='Раздел готов к скачиванию.';
   }
@@ -185,16 +201,17 @@ export class DocumentPackageSession{
     this.controls.hidden=!sections[this.pack];
     if(this.controls.hidden)return;
     const menuOpen=this.controls.querySelector('.documents-package-summary')?.open;
-    const selected=[...this.entries.values()].filter(entry=>entry.included).length;
+    const selected=this.readyEntries().length;
     this.controls.innerHTML=`<details class="documents-package-summary" ${menuOpen?'open':''}><summary><span>Архив комплекта</span><span>${this.entries.size} из ${Object.keys(sections).length} готово</span></summary>
       <div class="documents-package-checks">${Object.entries(sections).map(([key,section])=>{
         const entry=this.entries.get(key);
-        return `<label><input type="checkbox" data-package-include="${key}" ${entry?.included?'checked':''} ${!entry||docs.busy?'disabled':''}><span>${section.title}</span><small>${entry?'Готово':'Нужно сформировать'}</small></label>`;
+        const available=this.canExport(entry);
+        return `<label><input type="checkbox" data-package-include="${key}" ${entry?.included&&available?'checked':''} ${!available||docs.busy?'disabled':''}><span>${section.title}</span><small>${available?'Готово':entry?'Листы не выбраны':'Нужно сформировать'}</small></label>`;
       }).join('')}</div></details><button type="button" class="button secondary" data-package-download ${!selected||docs.busy?'disabled':''}>Скачать ZIP комплекта</button>`;
   }
 
   async download(){
-    const docs=this.docs,ready=[...this.entries].filter(([,entry])=>entry.included);
+    const docs=this.docs,ready=this.readyEntries();
     if(docs.busy||!ready.length)return;
     const generation=docs.generation,source=docs.source,cancelled=()=>generation!==docs.generation||!docs.dialog.open;
     docs.controls(true);
@@ -204,17 +221,21 @@ export class DocumentPackageSession{
       const {documentPDF}=await import('./document-pdf.js');
       const {documentOrderWorkbooks}=await import('./document-order-workbooks.js');
       const {documentCoverFile}=await import('./document-cover.js');
-      docs.$('status').textContent='Готовим титульный лист…';
+      docs.$('status').textContent=documentLabel('Готовим титульный лист…');
       const cover=await documentCoverFile(docs.optionsReport,docs.coverSettings(),{cancelled});
       if(cancelled()||!cover)return;
       const outputs=[cover];
       for(const [pack,entry] of ready){
         if(!entry.outputs){
+          docs.assemblyEditor.prepare(entry.files,docs.assemblyEditKey());
           const files=[];
           for(const file of entry.files){
-            docs.$('status').textContent='Готовим '+file.title.toLocaleLowerCase('ru')+'…';
+            if(file.includePDFInArchive===false)continue;
+            const pages=docs.selectedDocumentPages(file);
+            if(!pages.length)continue;
+            docs.$('status').textContent=documentLabel('Готовим ')+file.title.toLocaleLowerCase('ru')+'…';
             const name=file.archivePath?.split('/').at(-1)??documentPDFFileName(source.title,file.title);
-            const blob=await documentPDF(file.pages,source.title+' · '+file.title,{cancelled});
+            const blob=await documentPDF(pages,source.title+' · '+file.title,{cancelled});
             if(cancelled())return;
             files.push({name,blob,title:file.title,archivePath:file.archivePath});
           }
@@ -225,13 +246,13 @@ export class DocumentPackageSession{
         }
         outputs.push(...entry.outputs.map(file=>({...file,archivePath:file.archivePath??sections[pack].folder+'/'+file.name})));
       }
-      docs.$('status').textContent='Упаковываем комплект…';
+      docs.$('status').textContent=documentLabel('Упаковываем комплект…');
       const blob=await documentArchive(outputs,{paths:true,cancelled});
       if(cancelled())return;
       const url=URL.createObjectURL(blob),a=document.createElement('a');
-      a.href=url;a.download=documentFileName(source.title+'-комплект-документов')+'.zip';a.click();
+      a.href=url;a.download=documentFileName(source.title+documentLabel('-комплект-документов'))+'.zip';a.click();
       setTimeout(()=>URL.revokeObjectURL(url),10000);
-      docs.$('status').textContent=`Скачан комплект · ${ready.length} раздела · ${outputs.length} файлов.`;
+      docs.$('status').textContent=documentMessage`Скачан комплект · ${ready.length} раздела · ${outputs.length} файлов.`;
     }catch(error){
       if(!cancelled()){docs.$('error').hidden=false;docs.$('error').textContent=error.message;}
     }finally{
@@ -364,20 +385,20 @@ export class DocumentPackageSession{
   }
 
   async generateRegister(report,options){
-    options.onProgress?.('Считаем листы по раскрою');
+    options.onProgress?.(documentLabel('Считаем листы по раскрою'));
     await new Promise(resolve=>setTimeout(resolve,0));
-    if(options.cancelled?.())throw new DOMException('Отменено','AbortError');
+    if(options.cancelled?.())throw new DOMException(documentLabel('Отменено'),'AbortError');
     const register=this.baseData(report,options,true);
     const data=registerData(register,this.edits(options.module).edits);
-    if(options.cancelled?.())throw new DOMException('Отменено','AbortError');
+    if(options.cancelled?.())throw new DOMException(documentLabel('Отменено'),'AbortError');
     const files=[];
-    const add=(id,title,pages)=>{if(pages.length)files.push({id,title,pages,archivePath:sections.procurement.folder+'/'+title+'.pdf'});};
-    add('register-materials','Ведомость материалов и фурнитуры',materialsPages(report,data));
+    const add=(id,title,pages,includePDFInArchive)=>{if(pages.length)files.push({id,title,pages,includePDFInArchive,archivePath:sections.procurement.folder+'/'+title+'.pdf'});};
+    add('register-materials',documentLabel('Ведомость материалов и фурнитуры'),materialsPages(report,data),false);
     if(data.partMaterials.some(group=>group.rows.length)||data.hardware.length){
-      add('register-production','Спецификация для производства',generateProductionDocuments(report,{...options,productionData:data}));
+      add('register-production',documentLabel('Спецификация для производства'),generateProductionDocuments(report,{...options,productionData:data}),true);
     }
-    add('register-facades','Ведомость фасадов',facadesPages(report,data));
-    if(!files.length)throw Error('Включите хотя бы одну строку в ведомости.');
+    add('register-facades',documentLabel('Ведомость фасадов'),facadesPages(report,data),false);
+    if(!files.length)throw Error(documentLabel('Включите хотя бы одну строку в ведомости.'));
     this.pendingPreview=null;
     this.register=register;
     this.renderEditor();

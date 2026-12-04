@@ -61,6 +61,13 @@
 @media (min-width:768px) and (min-height:600px), (min-width:768px) and (hover:hover) and (pointer:fine){.model-tree:not([hidden]){display:block}}
 @media (pointer:coarse){.model-tree-row button,.model-tree-heading{min-height:44px}.model-tree-expand,.model-tree-eye{width:44px}}
 @media (min-width:901px){
+  #viewport>.viewer-heading-tools{
+    position:absolute;top:28px;left:clamp(24px,3vw,40px);right:22px;
+    display:flex;flex-direction:column;align-items:flex-start;gap:8px;z-index:4;pointer-events:none
+  }
+  #viewport>.viewer-heading-tools>.view-heading{position:static;max-width:calc(100% - 170px)}
+  #viewport>.viewer-heading-tools>.model-tree{position:static}
+  #viewport>.viewer-heading-tools>.label-scan-open{right:0;top:46px;pointer-events:auto}
   .workspace>.viewport>.zoom-tools:has(>.part-search-toggle:not([hidden])):has(>.viewer-hide-shortcut:not([hidden])){
     top:max(124px,min(46%,calc(100% - var(--shortcut-tools-bottom,119px) - 364px)))
   }

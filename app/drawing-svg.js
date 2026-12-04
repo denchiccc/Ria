@@ -1,17 +1,20 @@
+import {documentLabel,documentMessage} from './document-locale.js';
+import {getLanguage} from './site-locale.js';
 import { SIDES, projectPoint, viewSize, faceLoops, holeInView, holePoint, groovePoints, clipOperations, pocketEndOutline, pocketSectionTrace } from './drawing-data.js';
 import {drawPocketSection} from './document-pocket-section.js';
 import {holeProjection,grooveProjection,hiddenOperation} from './drawing-xray.js';
 import {bandsInView,bandDescription,bandNote,wrapBandText} from './drawing-bands.js';
 import {holeDimensionReferences,layoutAllHoleDimensions} from './drawing-dimensions.js';
 import {machiningType,machiningBounds,machiningRadii,remainingThickness,boundaryLengths} from './drawing-machining.js';
-export const mm = n => Number.isFinite(n) ? (Math.abs(n)<.005?0:n).toLocaleString('ru-RU',{maximumFractionDigits:2,useGrouping:false}) : '—';
+const measurementNumbers=Object.fromEntries(['ru','en'].map(language=>[language,new Intl.NumberFormat(language,{maximumFractionDigits:2,useGrouping:false})]));
+export const mm = n => Number.isFinite(n) ? measurementNumbers[getLanguage()].format(Math.abs(n)<.005?0:n) : '—';
 export const escapeText = value => String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function operationSummary(op) {
-  if(op.kind==='clip')return `наклон к A: ${mm(op.angle)}°`;
-  if(op.kind==='hole')return `Ø${mm(op.diameter)} · ${op.through?'сквозное':`гл. ${mm(op.depth)}`}`;
-  if(op.kind==='cutout')return `Сквозной вырез · ${mm(op.depth)} мм${op.circle?' · Ø'+mm(op.circle.radius*2):machiningRadii(op).map(r=>' · R'+mm(r)).join('')}`;
-  if(op.kind==='groove')return `${machiningType(op)}${op.circle?' · Ø'+mm(op.circle.radius*2):machiningRadii(op).map(r=>' · R'+mm(r)).join('')} · ${op.sides.length===2?'насквозь':`гл. ${mm(op.depth)}`} · шир. ${mm(op.width)}`;
-  if(op.type==='line')return `длина ${mm(Math.hypot(op.b[0]-op.a[0],op.b[1]-op.a[1]))}`;
+  if(op.kind==='clip')return documentMessage`наклон к A: ${mm(op.angle)}°`;
+  if(op.kind==='hole')return `Ø${mm(op.diameter)} · ${op.through?documentLabel('сквозное'):documentMessage`гл. ${mm(op.depth)}`}`;
+  if(op.kind==='cutout')return documentMessage`Сквозной вырез · ${mm(op.depth)} мм${op.circle?' · Ø'+mm(op.circle.radius*2):machiningRadii(op).map(r=>' · R'+mm(r)).join('')}`;
+  if(op.kind==='groove')return documentMessage`${machiningType(op)}${op.circle?' · Ø'+mm(op.circle.radius*2):machiningRadii(op).map(r=>' · R'+mm(r)).join('')} · ${op.sides.length===2?documentLabel('насквозь'):documentMessage`гл. ${mm(op.depth)}`} · шир. ${mm(op.width)}`;
+  if(op.type==='line')return documentMessage`длина ${mm(Math.hypot(op.b[0]-op.a[0],op.b[1]-op.a[1]))}`;
   return `${op.type==='circle'?'Ø':'R'}${mm(op.type==='circle'?op.radius*2:Math.hypot(op.a[0]-op.c[0],op.a[1]-op.c[1]))}`;
 }
 export function operationsInView(d,side,kind='all',{xray=false}={}) {
@@ -77,9 +80,9 @@ export function drawingSVG(d,side,selectedId=null,{standalone=false,xray=false,n
   const pathOf=loops=>loops.map(loop=>`M ${loop.map(point).join(' L ')} Z`).join(' ');
   const loops=face?faceLoops(d,side):[[[0,0],[w,0],[w,h],[0,h]]];
   const outline=pathOf(loops);
-  let svg=`<svg class="part-drawing${xray?' xray':''}" xmlns="http://www.w3.org/2000/svg" viewBox="${minX} 0 ${maxX-minX} ${sheetHeight}" role="${pickingDimensions&&!standalone?'group':'img'}" aria-label="${escapeText(`${d.name}, ${d.bent?'развёртка гнутой панели, ':''}${SIDES[side]}, размеры в миллиметрах, обработки и размеры`)}">${standalone?`<style>${SVG_STYLE}${ALL_HOLE_STYLE}</style>`:''}<rect x="${minX}" width="${maxX-minX}" height="${sheetHeight}" fill="white"/><defs><clipPath id="panel-clip"><path d="${outline}" clip-rule="evenodd"/></clipPath><clipPath id="panel-void"><path d="${pathOf([[[0,0],[w,0],[w,h],[0,h]]])} ${outline}" clip-rule="evenodd"/></clipPath></defs>`;
-  svg+=text(450,32,`${d.name} · ${SIDES[side]}`,'title')+text(450,58,`${d.bent?'Развёртка · ':''}${mm(d.dimensions[0])} × ${mm(d.dimensions[1])} × ${mm(d.dimensions[2])} мм · ${position?'Поз. '+position:'Позиция не задана'}`,'note');
-  if(xray)svg+=text(450,82,'Рентген · серые штриховые линии — скрытая обработка','note');
+  let svg=`<svg class="part-drawing${xray?' xray':''}" xmlns="http://www.w3.org/2000/svg" viewBox="${minX} 0 ${maxX-minX} ${sheetHeight}" role="${pickingDimensions&&!standalone?'group':'img'}" aria-label="${escapeText(documentMessage`${d.name}, ${d.bent?documentLabel('развёртка гнутой панели, '):''}${documentLabel(SIDES[side])}, размеры в миллиметрах, обработки и размеры`)}">${standalone?`<style>${SVG_STYLE}${ALL_HOLE_STYLE}</style>`:''}<rect x="${minX}" width="${maxX-minX}" height="${sheetHeight}" fill="white"/><defs><clipPath id="panel-clip"><path d="${outline}" clip-rule="evenodd"/></clipPath><clipPath id="panel-void"><path d="${pathOf([[[0,0],[w,0],[w,h],[0,h]]])} ${outline}" clip-rule="evenodd"/></clipPath></defs>`;
+  svg+=text(450,32,`${d.name} · ${documentLabel(SIDES[side])}`,'title')+text(450,58,documentMessage`${d.bent?documentLabel('Развёртка · '):''}${mm(d.dimensions[0])} × ${mm(d.dimensions[1])} × ${mm(d.dimensions[2])} мм · ${position?documentLabel('Поз. ')+position:documentLabel('Позиция не задана')}`,'note');
+  if(xray)svg+=text(450,82,documentLabel('Рентген · серые штриховые линии — скрытая обработка'),'note');
   if(allHoleLayout)svg+=`<g transform="translate(0 ${shiftY})">`;
   const endOutline=pocketEndOutline(d,side);
   if(xray||!endOutline.length)svg+=`<path class="${face?'outline':'extension'}${xray&&face?' xray-visible':''}" d="${outline}"/>`;
@@ -109,7 +112,7 @@ export function drawingSVG(d,side,selectedId=null,{standalone=false,xray=false,n
     if(isolate&&selected&&!active)continue;
     const hidden=xray&&hiddenOperation(op,side,d.dimensions),mode=xray?(hidden?' xray-hidden':' xray-visible'):'',labelClass=active?'selected-text':hidden?'feature-label xray-hidden-text':'feature-label';
     const pressed=pickingDimensions?` aria-pressed="${active}"`:'';
-    const attrib=pickingDimensions&&op.kind!=='hole'?'pointer-events="none"':`data-operation="${op.id}" data-hidden="${hidden}" tabindex="0" role="button"${pressed} aria-label="${escapeText(`${op.label}: ${operationSummary(op)}${hidden?' · скрыто на этом виде':''}`)}"`;
+    const attrib=pickingDimensions&&op.kind!=='hole'?'pointer-events="none"':`data-operation="${op.id}" data-hidden="${hidden}" tabindex="0" role="button"${pressed} aria-label="${escapeText(`${op.label}: ${operationSummary(op)}${hidden?documentLabel(' · скрыто на этом виде'):''}`)}"`;
     if(op.kind==='hole'){
       const projection=xray?holeProjections.get(op.id)??holeProjection(op,side,d.dimensions):null,p=projection?.point||holePoint(op,side,d.dimensions),x=sx(p[0]),y=sy(p[1]),r=op.diameter*s/2;
       const shape=projection&&!projection.circle?`<path class="hole${mode}${cls}" d="${pathOf([projection.outline])}"/><path d="${pathOf([projection.outline])}" fill="transparent" stroke="none"/>`:`<circle class="hole${mode}${cls}" cx="${x}" cy="${y}" r="${r}"/>`;
@@ -141,7 +144,7 @@ export function drawingSVG(d,side,selectedId=null,{standalone=false,xray=false,n
       }
     }
     svg+=annotations.join('')+'</g>';
-    if(!compact)svg+=text(450,632+footerShift,'Отступы до центров отверстий. Совпадающие отступы подписаны один раз.','note');
+    if(!compact)svg+=text(450,632+footerShift,documentLabel('Отступы до центров отверстий. Совпадающие отступы подписаны один раз.'),'note');
   }else if(selected){
     const pts=operationPoints(selected,side,d,{xray}),box=machiningBounds(pts),area=['groove','cutout'].includes(selected.kind),circle=operationCircle(selected,side,d),p=circle?circle.center:area?[box.x,box.y]:selected.kind==='contour'&&selected.c?projectPoint([...selected.c,0],side,d.dimensions):pts[0];
     const posX=sx(p[0]),posY=sy(p[1]);
@@ -165,32 +168,32 @@ export function drawingSVG(d,side,selectedId=null,{standalone=false,xray=false,n
     if(Math.abs(refs.x.distance)>.005)svg+=`<g data-dimension-axis="x" data-reference-edge="${refs.x.edge}">`+line([posX,posY],[posX,bottom+48],'extension')+line([originX,bottom],[originX,bottom+48],'extension')+dimension([originX,bottom+42],[posX,bottom+42],`X ${mm(refs.x.distance)}`,'measure')+'</g>';
     if(Math.abs(refs.y.distance)>.005)svg+=`<g data-dimension-axis="y" data-reference-edge="${refs.y.edge}">`+line([posX,posY],[left+plotW+42,posY],'extension')+line([left+plotW,originY],[left+plotW+42,originY],'extension')+line([left+plotW+34,originY],[left+plotW+34,posY],'measure')+text(left+plotW+43,(originY+posY)/2,`Y ${mm(refs.y.distance)}`,'selected-text','start')+'</g>';
     if(!compact&&selected.kind==='hole'){
-      svg+=text(450,620,`${selected.label} · ${operationSummary(selected)} мм`,'selected-text');
-      svg+=text(450,646,nearestEdges?`${xray?'Центр в проекции':'Центр'}: X — ${refs.x.label} ${mm(refs.x.distance)} мм · Y — ${refs.y.label} ${mm(refs.y.distance)} мм`:`${xray?'Центр в проекции':'Центр'}: слева ${mm(p[0])} · справа ${mm(w-p[0])} · снизу ${mm(p[1])} · сверху ${mm(h-p[1])} мм`,'note');
-      svg+=text(450,670,selected.uncertain.length?'Есть неопределённость — см. примечание к отверстию.':`Вход: ${SIDES[selected.side]||'наклонная поверхность'} · ${selected.through?'сквозное сверление':`глубина от входной поверхности ${mm(selected.depth)} мм`}`,'note');
+      svg+=text(450,620,documentMessage`${selected.label} · ${operationSummary(selected)} мм`,'selected-text');
+      svg+=text(450,646,nearestEdges?documentMessage`${xray?documentLabel('Центр в проекции'):documentLabel('Центр')}: X — ${documentLabel(refs.x.label)} ${mm(refs.x.distance)} мм · Y — ${documentLabel(refs.y.label)} ${mm(refs.y.distance)} мм`:documentMessage`${xray?documentLabel('Центр в проекции'):documentLabel('Центр')}: слева ${mm(p[0])} · справа ${mm(w-p[0])} · снизу ${mm(p[1])} · сверху ${mm(h-p[1])} мм`,'note');
+      svg+=text(450,670,selected.uncertain.length?documentLabel('Есть неопределённость — см. примечание к отверстию.'):documentMessage`Вход: ${documentLabel(SIDES[selected.side])||documentLabel('наклонная поверхность')} · ${selected.through?documentLabel('сквозное сверление'):documentMessage`глубина от входной поверхности ${mm(selected.depth)} мм`}`,'note');
     }else if(!compact&&area){
-      svg+=text(450,622,`${selected.label} · ${selected.name} · ${operationSummary(selected)}`,'selected-text');
-      svg+=text(450,648,circle?`Круг Ø${mm(circle.radius*2)} мм · R${mm(circle.radius)} мм · X / Y — до центра.`:`Габарит на виде ${mm(box.width)} × ${mm(box.height)} мм · X / Y — до нижнего левого угла габарита обработки.`,'note');
+      svg+=text(450,622,`${selected.label} · ${selected.kind==='cutout'?documentLabel(selected.name):selected.name} · ${operationSummary(selected)}`,'selected-text');
+      svg+=text(450,648,circle?documentMessage`Круг Ø${mm(circle.radius*2)} мм · R${mm(circle.radius)} мм · X / Y — до центра.`:documentMessage`Габарит на виде ${mm(box.width)} × ${mm(box.height)} мм · X / Y — до нижнего левого угла габарита обработки.`,'note');
       const remaining=remainingThickness(selected,d.dimensions[2]);
-      svg+=text(450,674,`Толщина детали ${mm(d.dimensions[2])} мм${remaining!==null?' · остаток после этой обработки '+mm(remaining)+' мм':''}`,'note');
-      if(selected.kind==='groove')svg+=text(450,694,'Остаток указан для одной обработки; пересекающиеся выборки могут его уменьшить.','legend');
+      svg+=text(450,674,documentMessage`Толщина детали ${mm(d.dimensions[2])} мм${remaining!==null?documentLabel(' · остаток после этой обработки ')+mm(remaining)+documentLabel(' мм'):''}`,'note');
+      if(selected.kind==='groove')svg+=text(450,694,documentLabel('Остаток указан для одной обработки; пересекающиеся выборки могут его уменьшить.'),'legend');
     }else if(!compact){
       const other=pts.at(-1);
       if(other&&(!selected.c)){
         if(Math.abs(other[0]-p[0])>.005&&Math.abs(other[0])>.005)svg+=line([sx(other[0]),sy(other[1])],[sx(other[0]),bottom+71],'extension')+dimension([left,bottom+65],[sx(other[0]),bottom+65],`X₂ ${mm(other[0])}`,'measure');
         if(Math.abs(other[1]-p[1])>.005&&Math.abs(other[1])>.005)svg+=text(left+plotW+43,sy(other[1])+17,`Y₂ ${mm(other[1])}`,'selected-text','start');
       }
-      svg+=text(450,628,`${selected.label} · ${operationSummary(selected)}${selected.kind==='clip'?'':' мм'}`,'selected-text');
-      svg+=text(450,654,selected.kind==='clip'?'Координаты концов линии подрезки в габарите текущего вида.':'Координаты концов отрезка или центра дуги / окружности.','note');
+      svg+=text(450,628,`${selected.label} · ${operationSummary(selected)}${selected.kind==='clip'?'':documentLabel(' мм')}`,'selected-text');
+      svg+=text(450,654,selected.kind==='clip'?documentLabel('Координаты концов линии подрезки в габарите текущего вида.'):documentLabel('Координаты концов отрезка или центра дуги / окружности.'),'note');
 
     }
-  }else if(!compact)svg+=text(450,632,pickingDimensions?'Отметьте отверстия для показа размеров.':'Выберите обработку или элемент контура — появятся привязки.','note');
+  }else if(!compact)svg+=text(450,632,pickingDimensions?documentLabel('Отметьте отверстия для показа размеров.'):documentLabel('Выберите обработку или элемент контура — появятся привязки.'),'note');
   if(!compact){
-  svg+=text(450,716+footerShift,nearestEdges?'Привязки центров — от ближайших краёв габарита этого вида. Размеры в мм.':'Ноль — нижний левый угол габарита этого вида. Размеры в мм, масштаб условный.','legend');
-  svg+=text(450,738+footerShift,d.bent?'Габариты заготовки до гибки. Присадка по собранной детали не показана.':'Перед сверлением сверьте сторону и размеры с конструктором.','legend');
-  svg+=text(450,754+footerShift,'Синий — фрезеровка · фиолетовый пунктир — сквозной вырез · зелёный — кромка','legend');
+  svg+=text(450,716+footerShift,nearestEdges?documentLabel('Привязки центров — от ближайших краёв габарита этого вида. Размеры в мм.'):documentLabel('Ноль — нижний левый угол габарита этого вида. Размеры в мм, масштаб условный.'),'legend');
+  svg+=text(450,738+footerShift,d.bent?documentLabel('Габариты заготовки до гибки. Присадка по собранной детали не показана.'):documentLabel('Перед сверлением сверьте сторону и размеры с конструктором.'),'legend');
+  svg+=text(450,754+footerShift,documentLabel('Синий — фрезеровка · фиолетовый пунктир — сквозной вырез · зелёный — кромка'),'legend');
   if(showBands&&bandTable){
-    svg+=text(60,footerY,'Кромки','band-label','start')+text(60,footerY+20,bandNote(d,side),'band-detail','start');
+    svg+=text(60,footerY,documentLabel('Кромки'),'band-label','start')+text(60,footerY+20,bandNote(d,side),'band-detail','start');
     bandRows.forEach((row,i)=>{svg+=text(60,footerY+41+i*19,row,'band-detail','start');});
   }
   }

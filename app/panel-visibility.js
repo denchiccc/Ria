@@ -16,7 +16,7 @@ const frameContext = /(?:^|[^\p{L}])(?:ал|алюм|алюмини[\p{L}]*|al|a
 const frameAccessory = /(?:^|[^\p{L}])(?:петл[\p{L}]*|ручк[\p{L}]*|угол[\p{L}]*|соединител[\p{L}]*|уплотнител[\p{L}]*|креп[её]ж[\p{L}]*|габаритн[\p{L}]*)(?=$|[^\p{L}])/iu;
 const cabinetName = /(?:^|[^\p{L}])(?:шкаф[\p{L}]*|корпус[\p{L}]*|тумб[\p{L}]*|пенал[\p{L}]*|модул[\p{L}]*|кухн[\p{L}]*|cabinets?|kitchen)(?=$|[^\p{L}])/iu;
 const frameName = name => frameWord.test(name) && (frameContext.test(name)||facadeName.test(name)) && !frameAccessory.test(name) && !cabinetName.test(name);
-const facadeAssemblyName = /^(?:\d+[\s._-]*)?(?:фасад(?:а|ы|ов)?|дверь|двери|дверца|дверцы|дверка|дверки|facades?|doors?)(?=$|[^\p{L}])/iu;
+const facadeAssemblyName = /^(?:\d+[\s._-]*)?(?:(?:алюминиев[а-яё]*|aluminium|aluminum)[\s_-]+)?(?:фасад(?:а|ы|ов)?|дверь|двери|дверца|дверцы|дверка|дверки|facades?|doors?)(?=$|[^\p{L}])/iu;
 
 // Per-view state. Geometry and shared material instances remain untouched.
 export class PanelVisibility {

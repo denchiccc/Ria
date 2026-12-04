@@ -1,3 +1,5 @@
+import {contourBandOffsets} from './document-edge-allowance.js';
+
 const joinTolerance=1e-4,directionTolerance=1e-10;
 const positive=value=>Number.isFinite(value)&&value>0;
 const point=value=>Array.isArray(value)&&value.length===2&&value.every(Number.isFinite);
@@ -29,8 +31,6 @@ export function convexBlankAdjustment(part,width,height,settings={}){
   if(!positive(width)||!positive(height)||!d||d.error||d.bent||part.node?.userData?.bentPanel||d.clipPlanes?.length)return null;
   if(d.loops!==undefined&&(!Array.isArray(d.loops)||d.loops.length!==1||!Array.isArray(d.loops[0])||d.loops[0].length<3||!d.loops[0].every(point)))return null;
   if(!Array.isArray(contour)||contour.length<3||contour.length>512||!Array.isArray(d.butts)||!settings||typeof settings!=='object')return null;
-  const subtract=settings.subtractEdges===true,jointing=settings.jointing===true;
-  if(jointing&&(!positive(settings.jointingAllowance)||settings.jointingAllowance>100))return null;
   const nodes=[],adjacent=[],edges=[];
   const vertex=p=>{
     const matches=nodes.flatMap((q,index)=>distance(p,q)<=joinTolerance?[index]:[]);
@@ -63,13 +63,9 @@ export function convexBlankAdjustment(part,width,height,settings={}){
   if(original.some(p=>lines.some(line=>dot(line.normal,p)>line.at+joinTolerance)))return null;
   const source=bounds(original);
   if(Math.abs(source.min[0])>joinTolerance||Math.abs(source.min[1])>joinTolerance||Math.abs(source.max[0]-width)>joinTolerance||Math.abs(source.max[1]-height)>joinTolerance)return null;
-  const banded=new Map();
-  for(const band of d.butts){
-    if(!Number.isInteger(band?.element)||band.element<0||band.element>=contour.length)return null;
-    if(subtract&&(!positive(band.thickness)||banded.has(band.element)&&Math.abs(banded.get(band.element)-band.thickness)>1e-8))return null;
-    banded.set(band.element,band.thickness);
-  }
-  const shifted=lines.map(line=>({...line,at:line.at+(banded.has(line.index)?(jointing?settings.jointingAllowance:0)-(subtract?banded.get(line.index):0):0)}));
+  const offsetsByElement=contourBandOffsets(d.butts,contour,settings);
+  if(!offsetsByElement)return null;
+  const shifted=lines.map(line=>({...line,at:line.at+(offsetsByElement.get(line.index)??0)}));
   const vertices=shifted.map((line,index)=>intersection(shifted[(index+shifted.length-1)%shifted.length],line));
   if(vertices.some(p=>!p)||!convex(vertices,sign)||area(vertices)*sign<=1e-10)return null;
   if(vertices.some(p=>shifted.some(line=>dot(line.normal,p)>line.at+joinTolerance)))return null;
@@ -77,5 +73,6 @@ export function convexBlankAdjustment(part,width,height,settings={}){
   if(!positive(newWidth)||!positive(newHeight))return null;
   const zero=value=>Math.abs(value)<1e-9?0:value;
   const offsets={left:zero(-blank.min[0]),right:zero(blank.max[0]-width),bottom:zero(-blank.min[1]),top:zero(blank.max[1]-height)};
-  return {...settings,sourceWidth:width,sourceHeight:height,width:newWidth,height:newHeight,offsets,method:'convex-line-offset',blankBounds:blank};
+  return {...settings,sourceWidth:width,sourceHeight:height,width:newWidth,height:newHeight,offsets,method:'convex-line-offset',blankBounds:blank,
+    ...(settings.includeBoundary?{blankBoundary:vertices.map((a,i)=>({type:'line',index:ordered[i].index,a,b:vertices[(i+1)%vertices.length]}))}:{})};
 }

@@ -6,4 +6,11 @@
 .model-loading-progress.is-indeterminate .model-load-fill{width:38%;animation:model-load-travel 1.3s ease-in-out infinite;transition:none}
 @keyframes model-load-travel{from{transform:translateX(-105%)}to{transform:translateX(365%)}}
 .loading{padding:24px 12px;text-align:center}.loading>span{max-width:100%;line-height:1.5}
+#viewport[data-scene-quality="preview"] #loading{inset:auto 50% 12px auto;transform:translateX(50%);width:min(280px,calc(100% - 24px));padding:8px 12px;gap:3px;pointer-events:none;border:1px solid var(--line);border-radius:10px;background:#fffffff0}
+.preview-loading-label,#viewport[data-scene-quality="preview"] #loading .spinner,#viewport[data-scene-quality="preview"] .exact-loading-label{display:none}
+#viewport[data-scene-quality="preview"] .preview-loading-label{display:inline;font-size:13px}
+#viewport[data-scene-quality="preview"] #model-loading-progress{margin:0;max-width:100%}
+#stage[data-scene-quality="preview"] #message{inset:auto 50% 8px auto;transform:translateX(50%);width:min(280px,calc(100% - 24px));padding:8px 12px;pointer-events:none;border:1px solid var(--line);border-radius:10px;background:#fffffff0}
+#stage[data-scene-quality="preview"] #message-title{font-size:13px}
+#stage[data-scene-quality="preview"] #message-detail{margin:0}
 @media(prefers-reduced-motion:reduce){.model-load-fill{transition:none}.model-loading-progress.is-indeterminate .model-load-fill{animation:none;transform:translateX(80%)!important}.loading .spinner{animation:none}}

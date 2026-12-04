@@ -1,16 +1,19 @@
+import {documentLabel} from './document-locale.js';
 import {wrapDocumentText} from './document-pages.js';
 import {mm} from './drawing-svg.js';
 import {encodeLabelQrToken} from './label-qr-token.js';
+import {encodeProductionQr} from './production-qr.js';
 import {appendCenteredLabelQr,appendLabelQr,checkLabelQrSize} from './label-qr-vector.js';
 import {cuttingPartNumber} from './document-cutting-data.js';
+import {DEFAULT_CUTTING_LABEL_FORMAT,CUTTING_LABEL_LIMITS,partLabelFormats} from './part-label-format.js';
+
+export {DEFAULT_CUTTING_LABEL_FORMAT,CUTTING_LABEL_LIMITS};
 
 const pointsPerMm=72/25.4;
 const toPoints=length=>length*pointsPerMm;
-export const DEFAULT_CUTTING_LABEL_FORMAT=Object.freeze({width:70,height:50,gap:3,media:'gapped',content:'info'});
-export const CUTTING_LABEL_LIMITS=Object.freeze({width:[40,150],height:[30,150],gap:[0,20]});
 const ink='#000000';
 const clean=value=>String(value??'').replace(/\s+/gu,' ').trim();
-const size=(width,height,thickness)=>[width,height,thickness].map(mm).join(' × ')+' мм';
+const size=(width,height,thickness)=>[width,height,thickness].map(mm).join(' × ')+documentLabel(' мм');
 
 function labelLines(value,width,font,maxLines){
   const lines=wrapDocumentText(clean(value),width,font);
@@ -66,56 +69,60 @@ function thermalPage(title,section,label,format,qr){
   return page;
 }
 
-function labelFormat(settings){
+function labelFormat(settings,isNesting){
   const format={...DEFAULT_CUTTING_LABEL_FORMAT,...settings};
-  if(Object.entries(CUTTING_LABEL_LIMITS).some(([key,[min,max]])=>
+  const smallQr=isNesting&&format.content==='qr';
+  const limits=smallQr?{...CUTTING_LABEL_LIMITS,width:[partLabelFormats.qr.minWidth,150],height:[partLabelFormats.qr.minHeight,150]}:CUTTING_LABEL_LIMITS;
+  if(Object.entries(limits).some(([key,[min,max]])=>
     !Number.isFinite(format[key])||format[key]<min||format[key]>max)){
-    throw Error('Размеры этикеток: ширина 40–150 мм, высота 30–150 мм, зазор 0–20 мм.');
+    throw Error(documentLabel(smallQr?'Размеры QR-этикеток: ширина и высота 20–150 мм, зазор 0–20 мм.':'Размеры этикеток: ширина 40–150 мм, высота 30–150 мм, зазор 0–20 мм.'));
   }
   return {...format,media:format.media==='continuous'?'continuous':'gapped',content:['info-qr','qr'].includes(format.content)?format.content:'info'};
 }
 
-export async function cuttingLabelFiles(plan,stamp={},{cancelled,labelSettings,sourceSha256}={}){
-  const format=labelFormat(labelSettings);
+export async function cuttingLabelFiles(plan,stamp={},{cancelled,labelSettings,sourceSha256,productionQr}={}){
+  const isNesting=plan.machine==='cnc',format=labelFormat(labelSettings,isNesting);
+  const drawNestingLabel=isNesting&&format.content!=='qr'?(await import('./cnc-part-label-page.js')).nestingPartLabelPage:null;
   const parts=[],remnants=[],symbols=new Map();
   const encodeQr=format.content!=='info'?(await import('./vendor/label-qr.js')).encodeQr:null;
-  const check=()=>{if(cancelled?.())throw new DOMException('Отменено','AbortError');};
+  const check=()=>{if(cancelled?.())throw new DOMException(documentLabel('Отменено'),'AbortError');};
   let deadline=performance.now()+16;
   const order=clean(stamp.order);
   for(const group of plan.groups){
     for(const sheet of group.sheets){
       if(!sheet.placements.length)continue;
-      const header=['Карта '+sheet.number,order&&'Заказ '+order].filter(Boolean).join(' · ');
+      const header=[documentLabel('Карта ')+sheet.number,order&&documentLabel('Заказ ')+order].filter(Boolean).join(' · ');
       for(const placement of sheet.placements){
         const {part,width,height,rotation,copyNumber}=placement;
         const module=clean(part.module?.number||part.moduleNumber);
-        const detail=[module&&'Модуль '+module,plan.quantity>1&&'Изделие '+(copyNumber??1),'Поворот '+rotation+'°'].filter(Boolean).join(' · ');
+        const detail=[module&&documentLabel('Модуль ')+module,plan.quantity>1&&documentLabel('Изделие ')+(copyNumber??1),documentLabel('Поворот ')+rotation+'°'].filter(Boolean).join(' · ');
         check();
         let qr;
+        if(performance.now()>=deadline){
+          await (globalThis.scheduler?.yield?.()??new Promise(resolve=>setTimeout(resolve,0)));
+          check();deadline=performance.now()+16;
+        }
         if(encodeQr){
-          if(performance.now()>=deadline){
-            await (globalThis.scheduler?.yield?.()??new Promise(resolve=>setTimeout(resolve,0)));
-            check();deadline=performance.now()+16;
-          }
-          const token=encodeLabelQrToken(sourceSha256,part.node);
+          const token=encodeProductionQr(part.node,productionQr)??encodeLabelQrToken(sourceSha256,part.node);
           if(!symbols.has(token))symbols.set(token,await encodeQr(token));
           qr=symbols.get(token);
         }
-        const label={header,title:'Поз. '+cuttingPartNumber(part),name:part.name,size:size(width,height,group.thickness),material:group.material,detail};
-        parts.push(thermalPage('Этикетки деталей','cutting-part-labels',label,format,qr));
+        const label={header,title:documentLabel('Поз. ')+cuttingPartNumber(part),name:part.name,size:size(width,height,group.thickness),material:group.material,detail};
+        if(drawNestingLabel)label.compactDetail=[module,plan.quantity>1&&documentLabel('Изделие ')+(copyNumber??1),rotation+'°'].filter(Boolean).join(' · ');
+        parts.push(drawNestingLabel?drawNestingLabel(label,placement,format,qr):thermalPage(documentLabel('Этикетки деталей'),'cutting-part-labels',label,format,qr));
       }
       for(const rect of sheet.leftovers){
         if(rect.scrap)continue;
-        const label={header,title:'Остаток '+sheet.number+' / '+rect.id,name:'',
+        const label={header,title:documentLabel('Остаток ')+sheet.number+' / '+rect.id,name:'',
           size:size(rect.width,rect.height,group.thickness),material:group.material,
-          detail:sheet.stock.grainAxis?'Текстура по '+sheet.stock.grainAxis.toUpperCase():''};
-        remnants.push(thermalPage('Этикетки остатков','cutting-remnant-labels',label,format));
+          detail:sheet.stock.grainAxis?documentLabel('Текстура по ')+sheet.stock.grainAxis.toUpperCase():''};
+        remnants.push(thermalPage(documentLabel('Этикетки остатков'),'cutting-remnant-labels',label,format));
       }
     }
   }
   check();
   return [
-    {id:'production-cutting-part-labels',title:'Этикетки деталей',pages:parts},
-    {id:'production-cutting-remnant-labels',title:'Этикетки остатков',pages:remnants}
+    {id:'production-cutting-part-labels',title:documentLabel('Этикетки деталей'),pages:parts},
+    {id:'production-cutting-remnant-labels',title:documentLabel('Этикетки остатков'),pages:remnants}
   ].filter(file=>file.pages.length);
 }

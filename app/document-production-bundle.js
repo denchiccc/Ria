@@ -1,6 +1,8 @@
+import {documentLabel,documentMessage} from './document-locale.js';
 import {documentProductionOrderData,productionScope,isProductionFacadePanel} from './document-production-order-data.js';
 import {generateProductionDocuments} from './document-production-pages.js';
-import {generateProductionCuttingFiles,prepareProductionCuttingPlan} from './document-production-cutting-files.js';
+import {sharedCuttingPlan} from './document-supplement-pages.js';
+import {createCuttingPlan} from './document-cutting-data.js';
 import {generateProductionAssemblyDocuments} from './document-production-assembly.js';
 import {generatePartDocuments,collectPartDrawingRecords} from './document-part-pages.js';
 
@@ -31,15 +33,19 @@ function drawingView(report,parts,frames){return {...report,parts,frameFacades:f
 
 export async function generateProductionBundle(report,options={}){
   const {module='all',onProgress=()=>{},cancelled=()=>false}=options,scope=productionScope(report,module);
-  const plan=prepareProductionCuttingPlan(report,options);
+  // Schedules can report missing stock settings without blocking drawings or listing a partial stock count as complete.
+  const quantity=options.stamp?.quantity??1;
+  const selected=scope===report?null:scope.modules[0];
+  const saved=options.cutting?.plan;
+  const plan=saved?.quantity===quantity?sharedCuttingPlan(report,selected,saved,options.cutting):createCuttingPlan(report,{...options.cutting,module:selected,quantity});
   const orderData=documentProductionOrderData(report,{...options,cuttingPlan:plan}),files=[];
-  if(!orderData.materials.length&&!orderData.partMaterials.length&&!orderData.hardware.length)throw Error('В выбранном составе нет деталей и комплектующих для производства.');
-  const tick=async text=>{if(cancelled())throw new DOMException('Отменено','AbortError');onProgress(text);await new Promise(resolve=>setTimeout(resolve,0));if(cancelled())throw new DOMException('Отменено','AbortError');};
+  if(!orderData.materials.length&&!orderData.partMaterials.length&&!orderData.hardware.length)throw Error(documentLabel('В выбранном составе нет деталей и комплектующих для производства.'));
+  const tick=async text=>{if(cancelled())throw new DOMException(documentLabel('Отменено'),'AbortError');onProgress(text);await new Promise(resolve=>setTimeout(resolve,0));if(cancelled())throw new DOMException(documentLabel('Отменено'),'AbortError');};
   const add=async(id,title,archivePath,build)=>{
-    await tick(title);const pages=await build();if(cancelled())throw new DOMException('Отменено','AbortError');if(pages.length)files.push({id,title,archivePath,pages});
+    await tick(title);const pages=await build();if(cancelled())throw new DOMException(documentLabel('Отменено'),'AbortError');if(pages.length)files.push({id,title,archivePath,pages});
   };
-  await add('production-specification','Спецификация для производства','01_Ведомости/Спецификация для производства.pdf',()=>generateProductionDocuments(report,{...options,productionData:orderData}));
-  await add('production-assembly','Сборочные чертежи','03_Чертежи/СБ чертежи.pdf',()=>generateProductionAssemblyDocuments(report,options));
+  await add('production-specification',documentLabel('Спецификация для производства'),documentLabel('01_Ведомости/Спецификация для производства.pdf'),()=>generateProductionDocuments(report,{...options,productionData:orderData}));
+  await add('production-assembly',documentLabel('Сборочные чертежи'),documentLabel('03_Чертежи/СБ чертежи.pdf'),()=>generateProductionAssemblyDocuments(report,{...options,classicAssembly:true}));
   const {partDrawing}=options;
   const frames=scope.frameFacades||[];
   const frameParts=new Set(frames.flatMap(frame=>frame.parts||[]));
@@ -47,14 +53,13 @@ export async function generateProductionBundle(report,options={}){
   const facadeParts=new Set(facades);
   const bodies=(scope.parts||[]).filter(part=>!facadeParts.has(part)&&needsProductionDrawing(part));
   const recordsOptions={onlyMachined:partDrawing?.onlyMachined,mergeIdentical:partDrawing?.mergeIdentical};
-  for(const [id,title,parts,selectedFrames] of [['production-parts','Присадка деталей корпуса',bodies,[]],['production-facades','Присадка фасадов',facades,frames]]){
+  for(const [id,title,parts,selectedFrames] of [['production-parts',documentLabel('Присадка деталей корпуса'),bodies,[]],['production-facades',documentLabel('Присадка фасадов'),facades,frames]]){
     const view=drawingView(scope,parts,selectedFrames);
-    if(collectPartDrawingRecords(view,recordsOptions).length)await add(id,title,`03_Чертежи/${title}.pdf`,()=>generatePartDocuments(view,{...options,module:'all',compactParts:true,pageFormat:'A4',factoryTemplate:'production-bazis',plainFacadeNote:id==='production-facades'}));
+    if(collectPartDrawingRecords(view,recordsOptions).length)await add(id,title,documentMessage`03_Чертежи/${title}.pdf`,()=>generatePartDocuments(view,{...options,module:'all',compactParts:true,pageFormat:'A4',factoryTemplate:'production-bazis',plainFacadeNote:id==='production-facades'}));
   }
   const lengthView=drawingView(scope,[...bodies,...facades],frames);
   if(partDrawing?.axes!=='length'&&partDrawing?.includeLengthPDF!==false&&collectPartDrawingRecords(lengthView,recordsOptions).length){
-    await add('production-parts-length','Присадка вдоль длины','03_Чертежи/Присадка вдоль длины.pdf',()=>generatePartDocuments(lengthView,{...options,module:'all',lengthOnly:true,plainFacadeNote:true}));
+    await add('production-parts-length',documentLabel('Присадка вдоль длины'),documentLabel('03_Чертежи/Присадка вдоль длины.pdf'),()=>generatePartDocuments(lengthView,{...options,module:'all',lengthOnly:true,plainFacadeNote:true}));
   }
-  files.push(...await generateProductionCuttingFiles(report,options,plan));
   return {files,orderData,cuttingPlan:plan};
 }

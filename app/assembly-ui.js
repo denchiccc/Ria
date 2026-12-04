@@ -1,3 +1,5 @@
+import {documentLabel,documentMessage} from './document-locale.js';
+import {getLanguage} from './site-locale.js';
 import * as THREE from '/vendor/three.module.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { BlockSelection, createAssembly, pickAssemblyItem, assemblyViewBounds } from './assembly-data.js';
@@ -16,14 +18,14 @@ import {documentData} from './document-data.js';
 import {wrapDocumentText} from './document-pages.js';
 
 const $=id=>document.getElementById(id),NS='http://www.w3.org/2000/svg';
-const hardwareQuantity=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:6});
+const hardwareQuantity=Object.fromEntries(['ru','en'].map(language=>[language,new Intl.NumberFormat(language,{maximumFractionDigits:6})]));
 const hardwareTitle='Фурнитура и крепёж блока';
 const hardwareEmpty='В этом блоке нет фурнитуры и крепежа.';
 const hardwareUnavailable='Не удалось сформировать список фурнитуры и крепежа.';
-const formatHardwareQuantity=row=>`${hardwareQuantity.format(row.quantity)} ${row.unit}`;
+const formatHardwareQuantity=row=>`${hardwareQuantity[getLanguage()].format(row.quantity)} ${['шт.','компл.','м','м²'].includes(row.unit)?documentLabel(row.unit):row.unit}`;
 function itemDescription(item){
-  const drawing=item.source.userData.drawing,details=[item.kind==='hardware'?'Крепёж / фурнитура':item.kind==='object'?'3D-объект':'Деталь',`№${item.id}`];
-  if(drawing?.dimensions?.length===3)details.push(drawing.dimensions.map(mm).join(' × ')+' мм');
+  const drawing=item.source.userData.drawing,details=[item.kind==='hardware'?documentLabel('Крепёж / фурнитура'):item.kind==='object'?documentLabel('3D-объект'):documentLabel('Деталь'),`№${item.id}`];
+  if(drawing?.dimensions?.length===3)details.push(drawing.dimensions.map(mm).join(' × ')+documentLabel(' мм'));
   if(drawing?.material)details.push(drawing.material);
   return details.join(' · ');
 }
@@ -242,14 +244,14 @@ export class AssemblyDrawings {
       this.initRenderer();this.releaseView();this.assembly=createAssembly(block,byNode);this.scene.add(this.assembly.root);this.mirrors=new MirrorView(this.assembly.root);this.selected=null;this.view='iso';
       this.updateHardwareHighlight();
       const meshes=[];this.assembly.root.traverse(n=>{if(n.isMesh)meshes.push(n);});this.zoomMeshes=meshes;this.panelVisibility=new PanelVisibility(this.assembly.root,meshes,{includeProfiles:true});
-      $('assembly-title').textContent=`Блок «${block.name.replace(/\s+/g,' ')}»`;
+      $('assembly-title').textContent=documentMessage`Блок «${block.name.replace(/\s+/g,' ')}»`;
       const parts=this.assembly.items.filter(i=>i.kind==='part').length;
       const objects=this.assembly.items.filter(i=>i.kind==='object').length;
       this.showHardwareInventory(block);
       this.showBlockLocator(block);
-      $('assembly-summary').textContent=`№${block.userData.objectId} · деталей: ${parts} · крепёж и фурнитура в 3D: ${this.assembly.items.length-parts-objects}${objects?` · 3D-объектов: ${objects}`:''}`;
+      $('assembly-summary').textContent=documentMessage`№${block.userData.objectId} · деталей: ${parts} · крепёж и фурнитура в 3D: ${this.assembly.items.length-parts-objects}${objects?documentMessage` · 3D-объектов: ${objects}`:''}`;
       const missing=[];block.traverse(n=>{if(n.userData.geometryStatus==='missing')missing.push(n.name);});
-      $('assembly-notes').textContent=(missing.length?`Объекты без доступной геометрии (${missing.length}): ${[...new Set(missing)].map(n=>n.replace(/[.\s]+$/g,'')).join(', ')}. `:'')+'Состав взят из выбранного блока B3D. Составная фурнитура показана целиком. Форма параметрического крепежа может отличаться от изделия производителя.';
+      $('assembly-notes').textContent=(missing.length?documentMessage`Объекты без доступной геометрии (${missing.length}): ${[...new Set(missing)].map(n=>n.replace(/[.\s]+$/g,'')).join(', ')}. `:'')+documentLabel('Состав взят из выбранного блока B3D. Составная фурнитура показана целиком. Форма параметрического крепежа может отличаться от изделия производителя.');
       this.showModelNotes();
       $('assembly-error').hidden=true;$('assembly-fastener-labels').checked=false;
       for(const item of this.assembly.items){const li=document.createElement('li'),b=document.createElement('button');b.type='button';b.dataset.item=item.number-1;b.setAttribute('aria-pressed','false');const num=document.createElement('span');num.className='assembly-number';num.textContent=item.displayNumber||'—';const text=document.createElement('span'),name=document.createElement('strong'),detail=document.createElement('small');name.textContent=item.name.replace(/\s+/g,' ');detail.textContent=itemDescription(item);text.append(name,detail);b.append(num,text);li.append(b);$('assembly-items').append(li);}
@@ -392,17 +394,17 @@ export class AssemblyDrawings {
     if(!this.assembly)return;
     try{
       const exportLabels=this.render(true),png=this.renderer.domElement.toDataURL('image/png'),w=$('assembly-canvas').clientWidth,h=$('assembly-canvas').clientHeight,width=Math.max(1000,w),scale=width/w;
-      const nativeNotes=(this.currentModelNotes||[]).flatMap(note=>[modelNoteOwnerLabel(note),...(note.text||'В БАЗИСе отмечена заметка, но её текст не прочитан.').split(/\r?\n/),...(note.issue?[`Не удалось прочитать полностью: ${note.issue}`]:[]),'']);
-      const hardwareLines=this.hardwareRows?.map(row=>[row.name,row.code&&`арт. ${row.code}`,formatHardwareQuantity(row)].filter(Boolean).join(' · '))??[hardwareUnavailable];
+      const nativeNotes=(this.currentModelNotes||[]).flatMap(note=>[modelNoteOwnerLabel(note),...(note.text||documentLabel('В БАЗИСе отмечена заметка, но её текст не прочитан.')).split(/\r?\n/),...(note.issue?[documentMessage`Не удалось прочитать полностью: ${note.issue}`]:[]),'']);
+      const hardwareLines=this.hardwareRows?.map(row=>[row.name,row.code&&documentMessage`арт. ${row.code}`,formatHardwareQuantity(row)].filter(Boolean).join(' · '))??[documentLabel(hardwareUnavailable)];
       const lines=[
-        ...this.assembly.items.map(i=>`${i.displayNumber?i.displayNumber+' · ':''}${i.name.replace(/\s+/g,' ')} · ${itemDescription(i)}${this.panelVisibility?.hidden.has(i.group)?' (скрыта)':''}`),
-        '',hardwareTitle,...(hardwareLines.length?hardwareLines:[hardwareEmpty]),'',$('assembly-notes').textContent,
-        ...(nativeNotes.length?['','ЗАМЕТКИ БАЗИС',...nativeNotes]:[]),
+        ...this.assembly.items.map(i=>`${i.displayNumber?i.displayNumber+' · ':''}${i.name.replace(/\s+/g,' ')} · ${itemDescription(i)}${this.panelVisibility?.hidden.has(i.group)?documentLabel(' (скрыта)'):''}`),
+        '',documentLabel(hardwareTitle),...(hardwareLines.length?hardwareLines:[documentLabel(hardwareEmpty)]),'',$('assembly-notes').textContent,
+        ...(nativeNotes.length?['',documentLabel('ЗАМЕТКИ БАЗИС'),...nativeNotes]:[]),
       ];
       const legend=lines.flatMap(line=>wrapDocumentText(line,width-48,16));
       const top=84,imageHeight=h*scale,footer=top+imageHeight+30,height=footer+legend.length*23+120;
-      const svg=`<svg xmlns="${NS}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="white"/><g font-family="Arial, sans-serif" fill="#253426"><text x="24" y="30" font-size="22">${escapeText($('assembly-title').textContent)}</text><text x="24" y="57" font-size="14">${escapeText($('assembly-summary').textContent)} · разнесение ${Math.round(this.amount*100)}%${$('assembly-xray').checked ? ' · Рентген' : ''}</text></g><svg y="${top}" width="${width}" height="${imageHeight}" viewBox="0 0 ${w} ${h}" overflow="hidden"><image href="${png}" width="${w}" height="${h}"/>${exportLabels}</svg><g font-family="Arial, sans-serif" font-size="16" fill="#253426">${legend.map((s,i)=>`<text x="24" y="${footer+i*23}">${escapeText(s)}</text>`).join('')}<text x="24" y="${height-62}">Номера обозначают детали, а не последовательность сборки.</text><text x="24" y="${height-36}">Пунктир — исходное место выбранной детали. Геометрия и состав — из B3D.</text></g></svg>`;
+      const svg=`<svg xmlns="${NS}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="white"/><g font-family="Arial, sans-serif" fill="#253426"><text x="24" y="30" font-size="22">${escapeText($('assembly-title').textContent)}</text><text x="24" y="57" font-size="14">${escapeText($('assembly-summary').textContent)}${escapeText(documentLabel(' · разнесение '))}${Math.round(this.amount*100)}%${$('assembly-xray').checked ? documentLabel(' · Рентген') : ''}</text></g><svg y="${top}" width="${width}" height="${imageHeight}" viewBox="0 0 ${w} ${h}" overflow="hidden"><image href="${png}" width="${w}" height="${h}"/>${exportLabels}</svg><g font-family="Arial, sans-serif" font-size="16" fill="#253426">${legend.map((s,i)=>`<text x="24" y="${footer+i*23}">${escapeText(s)}</text>`).join('')}<text x="24" y="${height-62}">${escapeText(documentLabel('Номера обозначают детали, а не последовательность сборки.'))}</text><text x="24" y="${height-36}">${escapeText(documentLabel('Пунктир — исходное место выбранной детали. Геометрия и состав — из B3D.'))}</text></g></svg>`;
       const url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download=($('assembly-title').textContent+'.svg').replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_');a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-    }catch(e){$('assembly-error').textContent=`Не удалось сохранить чертёж: ${e.message}`;$('assembly-error').hidden=false;}
+    }catch(e){$('assembly-error').textContent=documentMessage`Не удалось сохранить чертёж: ${e.message}`;$('assembly-error').hidden=false;}
   }
 }

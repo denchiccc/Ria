@@ -1,9 +1,10 @@
+import {documentLabel,documentMessage} from './document-locale.js';
 import {assemblyProjectionAreas,drawModuleProjections,drawMeasuredModulePage,onlyModuleCoversProduct} from './document-module-projections.js';
 import * as THREE from '/vendor/three.module.js';
 import {DocumentRenderer} from './document-render.js';
 import {appendNativeNotePages} from './document-native-notes.js';
 import {createDocumentModelLocator,appendDocumentModelLocator,explodedDrawingArea} from './document-model-locator.js';
-import {TechnicalDocumentPages,assemblyDocumentSettings} from './document-technical-pages.js';
+import {TechnicalDocumentPages,assemblyDocumentSettings,portraitSpecificationOptions} from './document-technical-pages.js';
 import {technicalAssemblyView} from './document-technical-generate.js';
 import {documentScene} from './document-data.js';
 import {documentModuleOrientation,orientedDocumentScene} from './document-module-orientation.js';
@@ -17,14 +18,17 @@ import {wrapDocumentText} from './document-pages.js';
 import {documentProductionOrderData} from './document-production-order-data.js';
 import {productionTextWidth} from './document-production-pages.js';
 import {boxesOverlap,partTextBox,segmentHitsBox} from './part-annotations.js';
-import {productionAssemblySchedules,productionAssemblyComposition,drawProductionAssemblyTable} from './document-production-assembly-layout.js';
+import {productionAssemblySchedules,productionAssemblyComposition,flowProductionAssemblyTables} from './document-production-assembly-layout.js';
 import {mm} from './drawing-svg.js';
+import {referenceServiceKind,referenceAssemblyModules,referenceAssemblyViews,drawReferenceAssemblyModule} from './document-classic-assembly-sheet.js';
+import {drawClassicElevations} from './document-classic-elevations.js';
+import {drawClassicOverview} from './document-classic-overview.js';
 
 const clean=value=>String(value??'').replace(/\s+/gu,' ').trim();
 const stampName=group=>group.quantity===1?group.representative.name:group.modules.map(module=>`${module.number} ${module.name}`).join('; ');
 const faceName=/(?:фасад|двер[ьицы]|facade|door|\bfront\b)/iu;
 const memberLabel=module=>/^№\s*\d+/u.exec(module.name||'')?.[0].replace(/\s+/gu,'')||module.number;
-const sameHardware=(a,b)=>clean(a.name)===clean(b.name)&&clean(a.code)===clean(b.code)&&(a.unit||'шт.')===(b.unit||'шт.');
+const sameHardware=(a,b)=>clean(a.name)===clean(b.name)&&clean(a.code)===clean(b.code)&&(a.unit||documentLabel('шт.'))===(b.unit||documentLabel('шт.'));
 const productionRenderSize=area=>({width:Math.max(32,Math.round(area.w)),height:Math.max(32,Math.round(area.h)),padding:12,pixelRatio:2.5});
 function assemblyModuleGroups(report,modules){
   return groupDocumentModules(modules).flatMap(group=>{
@@ -128,26 +132,57 @@ function eligibleDimensionModules(report,modules,view){
   }).map(module=>({...module,number:''}));
 }
 
-async function overviewPages(book,renderer,report,modules,tick,pageSize,fontSize,views,dimensionMode){
-  const cabinets=modules.filter(module=>!serviceKind(module));
-  const portrait=pageSize?.width<pageSize?.height;
-  const options={...(pageSize??{width:841.92,height:595.32}),quantity:Number(book.stamp.quantity)||1};
+async function overviewPages(book,renderer,report,modules,tick,pageSize,fontSize,views,dimensionMode,labels=null){
+  const reference=!!labels;
+  const cabinets=modules.filter(module=>!(reference?referenceServiceKind(module):serviceKind(module)));
+  const overviewSize=reference?{width:841.92,height:595.32}:pageSize??{width:841.92,height:595.32};
+  const portrait=overviewSize.width<overviewSize.height;
+  const options={...overviewSize,quantity:Number(book.stamp.quantity)||1};
   const content=portrait?{x:22.8,y:46,width:549.72,bottom:773.88,height:727.88}:{x:60,y:46,width:760,bottom:541,height:495};
-  let model=documentScene(report);
+  async function overviewProjections(){
+    const model=documentScene(report);
+    try{
+      if(model.visualBounds.isEmpty())return;
+      const title=dimensionMode==='none'?documentLabel('Общие виды'):documentLabel('Общие виды и размеры');
+      await tick(title);const page=book.page(title,'production-assembly',options);page.productionAssemblyOverview=true;page.content={...content};page.productionModuleName=report.title;
+      page.assemblyOverviewViews=views;
+      const area={x:content.x,y:content.y,w:content.width,h:content.height-6};
+      if(reference){
+        page.assemblyClassicOverview=true;page.assemblyEditScope='classic-projections';
+        await drawClassicElevations(book,renderer,report,cabinets,{area,dimensionMode,fontSize,views,tick});
+        return;
+      }
+      const cells=assemblyProjectionAreas(area,views);
+      for(const cell of cells){
+        await tick(documentLabel('Общие виды и размеры · ')+cell.label);
+        const render=renderer.render(model,cell.view,productionRenderSize(cell));
+        drawDocumentView(book,render,cell,{modules:eligibleDimensionModules(report,cabinets,cell.view),chains:true,
+          dimensions:dimensionMode!=='none',sourceDimensions:dimensionMode==='source'?report.sourceDimensions:null,autoFallback:true,
+          dimensionFontSize:fontSize??8,sourceDimensionFontSize:fontSize??8});
+      }
+    }finally{model.dispose();}
+  }
+  if(reference){
+    if(views.length)await overviewProjections();
+    await tick(documentLabel('Общий сборочный чертёж'));
+    drawClassicOverview(book,renderer,report,cabinets,labels,{options,dimensionMode});
+    return;
+  }
+  const model=documentScene(report);
   try{
     if(model.visualBounds.isEmpty())return;
     const rotation=overviewRotation(report,cabinets);
     if(rotation){model.root.applyMatrix4(rotation);model.root.updateMatrixWorld(true);model.visualBounds=new THREE.Box3().setFromObject(model.root);model.bounds=model.bounds.clone().applyMatrix4(rotation);}
-    await tick('Общий сборочный чертёж');
+    await tick(documentLabel('Общий сборочный чертёж'));
     const newOverview=title=>{
       const page=book.page(title,'production-assembly',options);
       page.productionAssemblyOverview=true;page.content={...content};page.productionModuleName=report.title;page.assemblyOverviewViews=['iso'];
       return page;
     };
-    const page=newOverview('Общий сборочный чертёж');
+    const page=newOverview(documentLabel('Общий сборочный чертёж'));
     const area={x:content.x+35,y:content.y,w:content.width-70,h:content.height-48},render=renderer.render(model,'iso',{...productionRenderSize(area),pixelRatio:2.5,hideHidden:true});
     const project=point=>render.project(rotation?point.clone().applyMatrix4(rotation):point);
-    const markers=overviewMarkers(report,cabinets,project),size=fontSize??7.08;
+    const markers=typeof render.project==='function'?overviewMarkers(report,cabinets,project):[],size=fontSize??7.08;
     const start=page.items.length;
     drawDocumentView(book,render,area,{dimensions:false});
     const image=page.items[start],badges=overviewBadges(markers,image,render,size);
@@ -163,66 +198,79 @@ async function overviewPages(book,renderer,report,modules,tick,pageSize,fontSize
       while(pending.length){
         const first=sheet.items.length;
         const next=technicalAssemblyView(book,render,area,pending,{fontSize,limit:Infinity});
-        if(next.length===pending.length)throw Error('Обозначение модуля не помещается на сборочном листе.');
+        if(next.length===pending.length)throw Error(documentLabel('Обозначение модуля не помещается на сборочном листе.'));
         if(sheet===page&&dimensionMode!=='none')drawOverviewDimensions(book,markers,render,sheet.items[first],area);
         pending=next;
-        if(pending.length)sheet=newOverview('Общий сборочный чертёж · позиции модулей · продолжение');
+        if(pending.length)sheet=newOverview(documentLabel('Общий сборочный чертёж · позиции модулей · продолжение'));
       }
-    }else for(const badge of badges){
-      book.rect(badge.left,badge.top,badge.width,badge.height,'#ffffff','#000000');
-      book.text(badge.label,badge.left+3,badge.baseline,size,false,'#000000');
-      Object.assign(book.current.items.at(-1),{assemblyModulePosition:badge.module.number,assemblyModuleName:badge.module.name});
+    }else{
+      for(const badge of badges){
+        book.rect(badge.left,badge.top,badge.width,badge.height,'#ffffff','#000000');
+        book.text(badge.label,badge.left+3,badge.baseline,size,false,'#000000');
+        Object.assign(book.current.items.at(-1),{assemblyModulePosition:badge.module.number,assemblyModuleName:badge.module.name});
+      }
     }
   }finally{model.dispose();}
-  model=documentScene(report);
-  try{
-    const title=dimensionMode==='none'?'Общие виды':'Общие виды и размеры';
-    await tick(title);const page=book.page(title,'production-assembly',options);page.productionAssemblyOverview=true;page.content={...content};page.productionModuleName=report.title;
-    page.assemblyOverviewViews=views;
-    const area={x:content.x,y:content.y,w:content.width,h:content.height-6};
-    for(const cell of assemblyProjectionAreas(area,views)){
-      await tick('Общие виды и размеры · '+cell.label);
-      const render=renderer.render(model,cell.view,productionRenderSize(cell));
-      drawDocumentView(book,render,cell,{modules:eligibleDimensionModules(report,cabinets,cell.view),chains:true,
-        dimensions:dimensionMode!=='none',sourceDimensions:dimensionMode==='source'?report.sourceDimensions:null,autoFallback:true,
-        dimensionFontSize:fontSize??8,sourceDimensionFontSize:fontSize??8});
-    }
-  }finally{model.dispose();}
+  await overviewProjections();
 }
 
 // The numbered overview locates the modules in the full assembly. The selected
 // orthographic projections of the product share the following drawing sheet.
-export async function generateProductionAssemblyDocuments(report,{module='all',stamp={},includeStamp=true,assemblyDrawing,dimensionMode='auto',exploded=false,onProgress=()=>{},cancelled=()=>false,rendererFactory=()=>new DocumentRenderer()}={}){
-  if(cancelled())throw new DOMException('Отменено','AbortError');
-  const modules=documentModuleSequence(report,(report.modules||[]).filter(item=>(module==='all'||item.number===module)&&item.bounds&&!item.bounds.isEmpty()&&isDocumentAssemblyModule(item,{frameFacades:report.frameFacades})));
+export async function generateProductionAssemblyDocuments(report,{module='all',classicAssembly=false,stamp={},includeStamp=true,assemblyDrawing,dimensionMode='auto',exploded=false,onProgress=()=>{},cancelled=()=>false,rendererFactory=()=>new DocumentRenderer()}={}){
+  if(cancelled())throw new DOMException(documentLabel('Отменено'),'AbortError');
+  const eligible=documentModuleSequence(report,(report.modules||[]).filter(item=>item.bounds&&!item.bounds.isEmpty()&&isDocumentAssemblyModule(item,{frameFacades:report.frameFacades})));
+  const sequence=classicAssembly?referenceAssemblyModules(report,eligible):{modules:eligible,labels:null};
+  const modules=sequence.modules.filter(item=>module==='all'||item.number===module);
   if(!modules.length)return [];
-  const {pageSize,fontSize,separateSpecifications,views}=assemblyDocumentSettings(assemblyDrawing);
+  const {pageSize,fontSize,separateSpecifications,views:requestedViews,classicAxonometricOnly,classicSeparateSpecifications,
+    classicSpecificationSections}=assemblyDocumentSettings(assemblyDrawing);
+  const views=classicAssembly?(classicAxonometricOnly?[]:referenceAssemblyViews(assemblyDrawing?.views?.length?requestedViews:null)):requestedViews;
   const modulePageSize=pageSize??{width:595.32,height:841.92},landscape=modulePageSize.width>modulePageSize.height;
   const style={factoryTemplate:'production-bazis'},book=new TechnicalDocumentPages(report,{stamp,includeStamp,drawingStyle:style,factoryTemplate:'production-bazis'}),renderer=rendererFactory();renderer.setDrawingStyle?.(style);
-  appendNativeNotePages(book,report,{module,...modulePageSize});
+  if(!classicAssembly)appendNativeNotePages(book,report,{module,...modulePageSize});
   const locator=createDocumentModelLocator(report);
-  const tick=async text=>{if(cancelled())throw new DOMException('Отменено','AbortError');onProgress(text);await new Promise(resolve=>setTimeout(resolve,0));if(cancelled())throw new DOMException('Отменено','AbortError');};
+  const tick=async text=>{if(cancelled())throw new DOMException(documentLabel('Отменено'),'AbortError');onProgress(text);await new Promise(resolve=>setTimeout(resolve,0));if(cancelled())throw new DOMException(documentLabel('Отменено'),'AbortError');};
   try{
-    if(module==='all'&&!onlyModuleCoversProduct(report,modules[0],dimensionMode==='source'))await overviewPages(book,renderer,report,modules,tick,pageSize,fontSize,views,dimensionMode);
+    const overview=classicAssembly?!report.locatorSource:!onlyModuleCoversProduct(report,modules[0],dimensionMode==='source');
+    if(module==='all'&&overview)await overviewPages(book,renderer,report,modules,tick,pageSize,fontSize,views,dimensionMode,sequence.labels);
+    if(classicAssembly){
+      for(const item of modules){
+        await tick(documentMessage`${item.name} · сборочный чертёж`);
+        const model=orientedDocumentScene(report,item);
+        try{
+          const data=localAssemblyData(report,item,model);
+          drawReferenceAssemblyModule(book,renderer,report,item,model,data,{pageSize:modulePageSize,fontSize,views,dimensionMode,
+            quantity:Number(stamp.quantity)||1,label:sequence.labels.get(item),locator,
+            separateSpecifications:classicSeparateSpecifications,specificationSections:classicSpecificationSections});
+        }finally{model.dispose();}
+      }
+      appendNativeNotePages(book,report,{module,...modulePageSize});
+      return book.finish();
+    }
     for(const group of assemblyModuleGroups(report,modules)){
       const item=group.representative,start=book.pages.length,model=orientedDocumentScene(report,item),options={...modulePageSize,moduleNumber:group.modules.map(item=>item.number).join(', '),quantity:group.quantity*(Number(stamp.quantity)||1)};
       const separate=group.modules.some(item=>separateSpecifications.has(item.number));
-      const memberLines=group.modules.flatMap(member=>wrapDocumentText(documentModuleLabel(member),landscape?770.6:549.72,9)),separateMembers=memberLines.length>2;
+      const memberLabels=group.modules.map(documentModuleLabel);
+      let needsMemberList=false;
       const newPage=(suffix='',section='production-module')=>{
-        const page=book.page(item.name+suffix,section,options);page.productionModuleName=stampName(group);page.assemblyReference='TK-137';markModuleGroup(page,group);
-        if(separateMembers)page.productionModuleStampName=`Модули: ${group.quantity} поз. Полный состав — на отдельных листах.`;
+        const schedulesOnly=section==='production-module-schedules';
+        const pageOptions=schedulesOnly?portraitSpecificationOptions(options):options;
+        const page=book.page(item.name+suffix,section,pageOptions);page.productionModuleName=stampName(group);page.assemblyReference='TK-137';markModuleGroup(page,group);
+        const memberLines=memberLabels.flatMap(label=>wrapDocumentText(label,page.content.width,9));
+        const separateMembers=memberLines.length>2;
+        if(separateMembers){needsMemberList=true;page.productionModuleStampName=documentMessage`Модули: ${group.quantity} поз. Полный состав — на отдельных листах.`;}
         let y=page.content.y+10;book.area='header';
         for(const text of memberLines.slice(0,2)){
           book.text(text,page.content.x,y,9,true,'#000000');Object.assign(page.items.at(-1),{annotationKind:'assembly-module-name',moduleNumber:item.number,moduleName:item.name});y+=11;
         }
-        if(separateMembers){book.text('Полные названия и позиции модулей — на листах состава.',page.content.x,y,7,false,'#000000');y+=9;}
+        if(separateMembers){book.text(documentLabel('Полные названия и позиции модулей — на листах состава.'),page.content.x,y,7,false,'#000000');y+=9;}
         page.content.y=y+4;page.content.height=page.content.bottom-page.content.y;book.area='content';return page;
       };
       try{
-        await tick(`${item.name} · сборочный чертёж`);let page=newPage();
+        await tick(documentMessage`${item.name} · сборочный чертёж`);let page=newPage();
         const data=localAssemblyData(report,item,model),aliases=new Map(group.partGroups.map(entry=>[entry.part.inventoryKey??entry.part.number,entry.instances.map(({part})=>part.displayNumber||part.number)])),aliasNames=new Map(group.partGroups.map(entry=>[entry.part.inventoryKey??entry.part.number,entry.instances.map(instance=>instance.part.name)])),schedules=productionAssemblySchedules(data,{parts:item.parts,aliases,aliasNames,landscape});
         const bottom=page.content.bottom-7.08;
-        const area={...page.content,bottom,height:bottom-page.content.y},aliasText=group.quantity>1?`Одинаковых блоков: ${group.quantity}. Спецификация на один блок.`:'';
+        const area={...page.content,bottom,height:bottom-page.content.y},aliasText=group.quantity>1?documentMessage`Одинаковых блоков: ${group.quantity}. Спецификация на один блок.`:'';
         const composition=productionAssemblyComposition(model,schedules,area,{countertop:false,service:serviceKind(item),aliasHeight:aliasText?24:0,separate});
         const projectionArea={x:area.x,y:area.y,w:area.width,h:Math.min(area.height-32,composition.tablesY-area.y-(aliasText?24*composition.scale:0)-4)};
         const ownDimensions=dimensionMode==='source'?sourceDimensionsForModule(report.sourceDimensions??[],item,{modules:report.modules}):null;
@@ -232,37 +280,25 @@ export async function generateProductionAssemblyDocuments(report,{module='all',s
         page.assemblyModuleSheet=true;page.assemblySpecificationsSeparate=separate;
         page.assemblyComposition={...composition};page.assemblyNativeModuleId=item.node?.userData?.objectId;page.assemblyServiceKind=serviceKind(item);page.assemblyViews=projection.views;
         if(dimensionMode!=='none'){
-          newPage(' · Размеры','production-module-dimensions');
+          newPage(documentLabel(' · Размеры'),'production-module-dimensions');
           drawMeasuredModulePage(book,projection,projectionArea);
           book.current=page;
         }
-        let y=composition.tablesY;
+        const y=composition.tablesY;
         if(aliasText)book.paragraph(aliasText,area.x,Math.min(y-24*composition.scale+8,area.bottom-20),area.width,6.2,'#000000');
-        if(composition.flow&&schedules.length){page=newPage(' · спецификации','production-module-schedules');page.assemblySpecificationSheet=separate;y=page.content.y+8;}
-        for(const table of schedules){
-          const scale=composition.scale,tableX=composition.flow?page.content.x+(page.content.width-table.width*scale)/2:composition.tableX;
-          let at=0;
-          while(at<table.rows.length){
-            const overhead=(table.titleHeight+table.headerHeight+table.gap)*scale;let end=at,height=overhead;
-            while(end<table.rows.length&&y+height+table.rows[end].height*scale<=bottom+.000001){height+=table.rows[end].height*scale;end++;}
-            if(end===at){
-              if(page.section==='production-module-schedules'&&y===page.content.y+8)throw Error('Строка спецификации не помещается на листе.');
-              page=newPage(' · спецификации · продолжение','production-module-schedules');y=page.content.y+8;continue;
-            }
-            y=drawProductionAssemblyTable(book,table,{x:tableX,y,scale,start:at,end});at=end;
-            if(at<table.rows.length){page=newPage(' · спецификации · продолжение','production-module-schedules');y=page.content.y+8;}
-          }
-        }
+        flowProductionAssemblyTables(book,schedules,{page:composition.flow?null:page,y,
+          inlineScale:composition.scale,inlineX:composition.tableX,
+          openPage:continued=>newPage(documentLabel(continued?' · спецификации · продолжение':' · спецификации'),'production-module-schedules')});
         while(pending.length){
-          const sheet=newPage(' · позиции деталей · продолжение','production-module-positions');
+          const sheet=newPage(documentLabel(' · позиции деталей · продолжение'),'production-module-positions');
           const next=technicalAssemblyView(book,render,{x:sheet.content.x,y:sheet.content.y,w:sheet.content.width,h:sheet.content.height-8},pending,{fontSize,aliases});
-          if(next.length===pending.length)throw Error('Обозначение детали не помещается на сборочном листе.');
+          if(next.length===pending.length)throw Error(documentLabel('Обозначение детали не помещается на сборочном листе.'));
           pending=next;
         }
-        if(separateMembers){
-          let page=newPage(' · состав модулей','production-module-members'),y=page.content.y+10;
-          for(const member of group.modules)for(const text of wrapDocumentText(`${documentModuleLabel(member)} · ${Number(stamp.quantity)||1} шт.`,page.content.width,8)){
-            if(y+10>page.content.bottom){page=newPage(' · состав модулей · продолжение','production-module-members');y=page.content.y+10;}
+        if(needsMemberList){
+          let page=newPage(documentLabel(' · состав модулей'),'production-module-members'),y=page.content.y+10;
+          for(const member of group.modules)for(const text of wrapDocumentText(documentMessage`${documentModuleLabel(member)} · ${Number(stamp.quantity)||1} шт.`,page.content.width,8)){
+            if(y+10>page.content.bottom){page=newPage(documentLabel(' · состав модулей · продолжение'),'production-module-members');y=page.content.y+10;}
             book.text(text,page.content.x,y,8,false,'#000000');Object.assign(page.items.at(-1),{annotationKind:'assembly-module-member',moduleNumber:member.number,moduleName:member.name});y+=11;
           }
         }
@@ -270,7 +306,7 @@ export async function generateProductionAssemblyDocuments(report,{module='all',s
           const expanded=orientedDocumentScene(report,item,{exploded:true});
           try{
             for(const view of ['iso','isoBack']){
-              const title=' · Разнесённая схема · '+(view==='iso'?'спереди':'сзади');
+              const title=documentLabel(' · Разнесённая схема · ')+(view==='iso'?documentLabel('спереди'):documentLabel('сзади'));
               const newExplodedArea=suffix=>{
                 const {content}=newPage(title+suffix,'production-module-exploded');
                 return explodedDrawingArea(book,locator,item,{x:content.x,y:content.y,w:content.width,h:content.height-8});
@@ -280,9 +316,9 @@ export async function generateProductionAssemblyDocuments(report,{module='all',s
               let markers=viewRender.markers;
               do{
                 const next=technicalAssemblyView(book,viewRender,area,markers,{exploded:true,fontSize,aliases,limit:Infinity});
-                if(next.length&&next.length===markers.length)throw Error('Обозначение детали не помещается на листе разнесённой схемы.');
+                if(next.length&&next.length===markers.length)throw Error(documentLabel('Обозначение детали не помещается на листе разнесённой схемы.'));
                 markers=next;
-                if(markers.length)area=newExplodedArea(' · продолжение');
+                if(markers.length)area=newExplodedArea(documentLabel(' · продолжение'));
               }while(markers.length);
             }
           }finally{expanded.dispose();}

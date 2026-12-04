@@ -13,13 +13,26 @@ HEADERS = {
 visited = set()
 to_visit = set()
 
-# Seed files
-to_visit.add("app.html")
-to_visit.add("index.html")
-to_visit.add("favicon.ico")
-to_visit.add("favicon.svg")
-to_visit.add("favicon.png")
-to_visit.add("apple-touch-icon.png")
+SEEDS = [
+    "app.html",
+    "index.html",
+    "favicon.ico",
+    "favicon.svg",
+    "favicon.png",
+    "apple-touch-icon.png",
+    # Страницы сервиса, на которые ведут меню и юридические ссылки приложения.
+    "account.html",
+    "subscription.html",
+    "script-shop.html",
+    "guide.html",
+    "legal.html",
+    "terms.html",
+    "privacy.html",
+    "consent.html",
+    "cookies.html",
+]
+
+to_visit.update(SEEDS)
 
 output_dir = "C:/Users/Den/Documents/RIA/app"
 os.makedirs(output_dir, exist_ok=True)

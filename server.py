@@ -713,12 +713,17 @@ class MebelViewHandler(SimpleHTTPRequestHandler):
                 "captcha": {"enabled": False},
                 "constructorApprovalRequired": False,
                 "emailVerificationRequired": False,
-                "passwordResetEnabled": True,
+                # Локальная копия не отправляет письма, поэтому восстановление пароля не нужно.
+                "passwordResetEnabled": False,
             })
 
         if path == "/api/session":
             db = load_db()
-            return self.send_json({"user": db.get("user") if SESSION_ACTIVE else None})
+            user = db.get("user") if SESSION_ACTIVE else None
+            if user:
+                user = dict(user)
+                user["preferences"] = db.get("accountPreferences", {})
+            return self.send_json({"user": user})
 
         if path == "/api/config":
             db = load_db()
@@ -737,6 +742,51 @@ class MebelViewHandler(SimpleHTTPRequestHandler):
 
         if path == "/api/service-quota":
             return self.send_json({"quota": {"mode": "lifetime"}})
+
+        if path == "/api/account/preferences":
+            db = load_db()
+            return self.send_json({"preferences": db.get("accountPreferences", {})})
+
+        # Личный кабинет (account.html) в локальной копии работает от аккаунта каталога.
+        if path == "/api/account":
+            if not SESSION_ACTIVE:
+                return self.send_json({"error": "Требуется вход в аккаунт."}, 401)
+            db = load_db()
+            user = dict(db.get("user") or {})
+            if not user.get("createdAt"):
+                user["createdAt"] = utc_now_iso()
+                with DB_LOCK:
+                    fresh = load_db()
+                    fresh.setdefault("user", {})["createdAt"] = user["createdAt"]
+                    save_db(fresh)
+            preferences = db.get("accountPreferences", {})
+            models = db.get("models", [])
+            variants = db.get("cuttingVariants") or {}
+            stats = {
+                "models": len([m for m in models if m.get("inLibrary", True)]),
+                "publicLinks": len(db.get("shares") or {}),
+                "estimates": 0,
+                "cuttingVariants": sum(len(v) for v in variants.values() if isinstance(v, list)),
+                "usedBytes": sum(m.get("bytes", 0) for m in models),
+                "storageLimit": STORAGE_LIMIT_BYTES,
+            }
+            user["preferences"] = preferences
+            return self.send_json({"user": user, "preferences": preferences, "stats": stats})
+
+        # Проекты «Эскиза» хранятся на сервере МЕБЕЛЬ VIEW; в локальной копии раздел пуст.
+        if path == "/api/sketch-projects":
+            return self.send_json({"projects": []})
+
+        # Локальная копия регистрирует аккаунт без подтверждения почты.
+        if path == "/api/registration":
+            return self.send_json({"registration": None})
+
+        # Сброс пароля доступен только в онлайн-сервисе с отправкой писем.
+        if path == "/api/password-reset":
+            return self.send_json({"reset": None})
+
+        if path == "/api/service-billing/support/summary":
+            return self.send_json({"error": "Локальная копия не ведёт учёт подписок."}, 404)
 
         if path == "/api/models":
             db = load_db()
@@ -957,6 +1007,41 @@ class MebelViewHandler(SimpleHTTPRequestHandler):
         if path == "/api/logout":
             SESSION_ACTIVE = False
             return self.send_json({"ok": True})
+
+        # Настройки аккаунта (сочетания клавиш, язык интерфейса, формат QR)
+        # в локальной копии сохраняются в базе каталога.
+        if path == "/api/account/preferences":
+            body = self.read_json_body() or {}
+            with DB_LOCK:
+                db = load_db()
+                preferences = db.get("accountPreferences")
+                if not isinstance(preferences, dict):
+                    preferences = {}
+                for key in ("shortcuts", "language", "productionQr"):
+                    if key in body:
+                        preferences[key] = body[key]
+                db["accountPreferences"] = preferences
+                save_db(db)
+            return self.send_json({"preferences": preferences})
+
+        # Телеметрия скорости просмотра: локальная копия её только принимает.
+        if path == "/api/viewer-performance":
+            return self.send_json({"ok": True})
+
+        if path == "/api/service-billing/support/search":
+            return self.send_json({"orders": []})
+
+        if path.startswith("/api/service-billing/"):
+            return self.send_json({"error": "Локальная копия не ведёт учёт подписок."}, 404)
+
+        if path.startswith("/api/sketch-projects"):
+            return self.send_json({"error": "Проекты «Эскиза» доступны только в онлайн-сервисе."}, 404)
+
+        # Онлайн-сценарии восстановления доступа: в локальной копии не используются.
+        if path.startswith("/api/password-reset/") or path.startswith("/api/registration/"):
+            return self.send_json({
+                "error": "В локальной копии МЕБЕЛЬ VIEW вход выполняется без проверки пароля, поэтому восстановление недоступно."
+            }, 400)
 
         if path == "/api/library/folders":
             body = self.read_json_body() or {}
@@ -1532,6 +1617,21 @@ class MebelViewHandler(SimpleHTTPRequestHandler):
         path = parsed.path
         parts = [p for p in path.split("/") if p]
 
+        # Сохранение настроек аккаунта: PATCH /api/account/preferences
+        if path == "/api/account/preferences":
+            body = self.read_json_body() or {}
+            with DB_LOCK:
+                db = load_db()
+                preferences = db.get("accountPreferences")
+                if not isinstance(preferences, dict):
+                    preferences = {}
+                for key in ("shortcuts", "language", "productionQr"):
+                    if key in body:
+                        preferences[key] = body[key]
+                db["accountPreferences"] = preferences
+                save_db(db)
+            return self.send_json({"preferences": preferences})
+
         # Rename folder: PATCH /api/library/folders/{id}
         if len(parts) == 4 and parts[0] == "api" and parts[1] == "library" and parts[2] == "folders":
             folder_id = parts[3]
@@ -1660,6 +1760,23 @@ class MebelViewHandler(SimpleHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         parts = [p for p in path.split("/") if p]
+
+        # Убрать чужую модель из своей библиотеки: DELETE /api/library/{id}
+        if len(parts) == 3 and parts[0] == "api" and parts[1] == "library":
+            model_id = parts[2]
+            with DB_LOCK:
+                db = load_db()
+                model = find_model(db, model_id)
+                if not model:
+                    return self.send_json({"error": "Модель не найдена."}, 404)
+                model["inLibrary"] = False
+                model["isBookmarked"] = False
+                save_db(db)
+            return self.send_json({"ok": True})
+
+        if path.startswith("/api/sketch-projects"):
+            return self.send_json({"error": "Проекты «Эскиза» доступны только в онлайн-сервисе."}, 404)
+
 
         if path == "/api/bazis-publish/key":
             with DB_LOCK:

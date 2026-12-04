@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+  <title>Личный кабинет — МЕБЕЛЬ VIEW</title>
+  <link rel="icon" href="./favicon.svg"><link rel="stylesheet" href="./account-page.css"><script type="module" src="./account-page.js"></script>
+</head><body>
+  <header><a href="./app.html#library" class="brand" translate="no"><span id="brand-name">МЕБЕЛЬ</span> <b>VIEW</b></a>
+    <nav><a href="./app.html#library" data-text="library">Библиотека</a></nav>
+  </header>
+  <main>
+    <div class="account-heading">
+      <h1 data-text="account">Личный кабинет</h1>
+      <a href="./subscription.html" id="billing" class="billing-button" data-text="billing" hidden>Тариф и оплата</a>
+    </div>
+    <p role="status" id="loading" data-text="loading">Загружаем…</p>
+    <div id="content" hidden>
+      <div class="profile"><strong id="person" translate="no"></strong><span id="mail" translate="no"></span><span id="since"></span></div>
+      <section><h2 data-text="activity">Моя статистика</h2><dl class="stats" id="stats"></dl></section>
+      <section><h2 data-text="language">Язык интерфейса</h2>
+        <label for="language" class="sr" data-text="language">Язык интерфейса</label>
+        <select id="language" translate="no"><option value="ru" lang="ru">Русский</option><option value="en" lang="en">English</option></select>
+        <p id="language-status" role="status"></p>
+      </section>
+      <section id="production-qr"><h2 data-text="qrTitle">QR на производственных бирках</h2>
+        <p class="description" data-text="qrDescription">Укажите, как в вашем QR записаны номер заказа и идентификатор детали. Номер заказа задаётся в меню модели в библиотеке.</p>
+        <form id="qr-settings">
+          <label class="check"><input id="qr-enabled" type="checkbox"><span data-text="qrEnabled">Искать по своему формату QR</span></label>
+          <fieldset id="qr-fields" class="qr-fields">
+            <label><span data-text="qrPartField">Искать деталь по полю БАЗИС</span>
+              <select id="qr-part-field"><option value="position" data-text="qrPosition">Позиция</option><option value="designation" data-text="qrDesignation">Обозначение</option></select>
+            </label>
+            <label><span data-text="qrFirst">Первое поле в QR</span>
+              <select id="qr-first"><option value="order" data-text="qrOrder">Номер заказа</option><option value="part" data-text="qrPart">Идентификатор детали</option></select>
+            </label>
+            <label><span data-text="qrMethod">Граница между полями</span>
+              <select id="qr-method"><option value="separator" data-text="qrBySeparator">По разделителю</option><option value="fixed" data-text="qrByLength">По длине первого поля</option></select>
+            </label>
+            <label id="qr-separator-row"><span data-text="qrSeparator">Разделитель</span><input id="qr-separator" type="text" value="|" maxlength="8" autocomplete="off"></label>
+            <label id="qr-length-row" hidden><span data-text="qrLength">Символов в первом поле</span><input id="qr-length" type="number" value="4" min="1" max="160" step="1"></label>
+            <label class="check"><input id="qr-print" type="checkbox" checked><span data-text="qrPrint">Печатать бирки в этом формате</span></label>
+            <small class="description" data-text="qrPrintHelp">Если для детали не хватает данных для своего формата, на бирке печатается обычный QR МЕБЕЛЬ VIEW.</small>
+            <label class="qr-sample"><span data-text="qrSample">Проверить текст из QR</span><input id="qr-sample" type="text" maxlength="512" placeholder="0043|А-017" autocomplete="off" spellcheck="false"></label>
+            <p id="qr-preview" class="qr-sample" role="status"></p>
+          </fieldset>
+          <div class="buttons"><button id="qr-save" type="submit" data-text="qrSave">Сохранить формат QR</button></div>
+          <p id="qr-status" role="status"></p>
+        </form>
+        <div class="qr-guide" aria-labelledby="qr-guide-title">
+          <h3 id="qr-guide-title">Как пользоваться бирками</h3>
+          <ol>
+            <li>
+              <strong>Настройте формат один раз.</strong>
+              <p>Включите «Искать по своему формату QR». Выберите, что записано в коде из БАЗИСа — позиция или обозначение детали. Укажите порядок полей и разделитель либо длину первого поля.</p>
+              <p>Для примера <code>0043|01.00.006</code> выберите «Обозначение», первым полем — «Номер заказа», разделителем — <code>|</code>. Вставьте текст из QR в «Проверить текст из QR», сверьте результат и сохраните формат.</p>
+            </li>
+            <li>
+              <strong>Привяжите заказ к модели.</strong>
+              <p>В библиотеке откройте меню «⋯» у модели → «Номер заказа для QR». Введите номер как на бирке, включая нули в начале.</p>
+            </li>
+            <li>
+              <strong>Найдите деталь по бирке.</strong>
+              <p>Нажмите «Найти по QR» в библиотеке. Наведите камеру на бирку или загрузите её фото. Сервис откроет модель и подсветит деталь. Если у заказа несколько моделей, выберите нужную из списка.</p>
+              <p>Если сборщик работает из своего аккаунта, ему нужен доступ к модели и такой же формат QR.</p>
+            </li>
+          </ol>
+          <h4>Как напечатать новые бирки</h4>
+          <p>Включите «Печатать бирки в этом формате» и сохраните настройку. Откройте привязанную к заказу модель, затем «Сканировать бирку» → «Бирки для всей модели» → «Сформировать PDF».</p>
+          <p>МЕБЕЛЬ VIEW автоматически подставит в QR номер заказа и выбранное поле из БАЗИСа. Печатайте PDF в масштабе 100%.</p>
+          <p>Обычные QR МЕБЕЛЬ VIEW сканируются из открытой модели.</p>
+        </div>
+      </section>
+      <section><h2 data-text="shortcuts">Горячие клавиши</h2>
+        <p class="description" data-text="shortcutDescription">Сочетания для 3D-просмотрщика на компьютере. Настройки сохраняются в аккаунте.</p>
+        <form id="shortcuts">
+          <label class="check"><input type="checkbox" id="enabled"><span data-text="enabled">Использовать горячие клавиши</span></label>
+          <label class="check"><input type="checkbox" id="hints"><span data-text="hints">Показывать подсказки</span></label>
+          <div id="actions"></div>
+          <div class="buttons"><button type="submit" id="save" data-text="save">Сохранить сочетания</button><button type="button" class="secondary" id="defaults" data-text="defaults">Вернуть стандартные</button></div>
+          <p id="shortcut-status" role="status"></p>
+        </form>
+      </section>
+    </div>
+  </main>
+</body></html>

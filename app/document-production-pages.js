@@ -1,3 +1,4 @@
+import {documentLabel,documentMessage,documentUnit} from './document-locale.js';
 import {DocumentPages} from './document-pages.js';
 import {mm} from './drawing-svg.js';
 import {documentProductionOrderData} from './document-production-order-data.js';
@@ -16,7 +17,7 @@ const clean=value=>String(value??'').replace(/\s+/g,' ').trim();
 const present=value=>clean(value)||'—';
 const number=value=>Number.isFinite(value)?mm(value):'—';
 const count=value=>Number(value??0).toLocaleString('ru-RU',{maximumFractionDigits:6});
-const quantityText=row=>count(row.quantity)+(row.unit&&!/^(?:шт\.?|штук[аи]?)$/iu.test(clean(row.unit))?' '+clean(row.unit):'');
+const quantityText=row=>count(row.quantity)+(row.unit&&!/^(?:шт\.?|штук[аи]?)$/iu.test(clean(row.unit))?' '+documentUnit(clean(row.unit)):'');
 function positions(row){
   if(clean(row.positionText))return clean(row.positionText);
   const values=[...new Set((row.numbers?.length?row.numbers:[row.number]).map(clean).filter(Boolean))],result=[];
@@ -69,7 +70,7 @@ class ProductionPages extends DocumentPages{
       }
       for(const table of page.productionTables||[])table.y+=shift;
       page.content.y=shift;page.content.bottom=shift+height;page.content.height=height;
-      this.area='footer';const font=page.productionFont,label=`Лист ${index+1} из ${this.pages.length}`;
+      this.area='footer';const font=page.productionFont,label=documentMessage`Лист ${index+1} из ${this.pages.length}`;
       this.text(label,MARGIN+TABLE_WIDTH-textWidth(label,font),shift+font*.789,font,false,INK);
       Object.assign(page.items.at(-1),{productionPageNumber:true,productionPageNumberRight:MARGIN+TABLE_WIDTH});
       if(this.includeStamp){this.area='stamp';page.quantity=this.data.productQuantity??this.data.quantity??1;page.productionModuleName=present(this.stamp.model||this.report.modelName||'Model');drawProductionPortraitStamp(this,page);}
@@ -126,16 +127,16 @@ function table(book,{title,section,columns,rows,kind,font=BASE_FONT,headerRows=2
     for(const line of lines){book.text(line,MARGIN+(width-textWidth(line,size))/2,book.cursor,size,false,INK);book.cursor+=size*1.2;}
     book.cursor-=size*1.2;book.cursor+=font+2.76;
     const order=present(book.stamp.order||book.data.order),product=present(book.stamp.product||book.data.title||book.report.title),article=clean(book.data.article||book.report.code||book.report.article);
-    for(const [label,value]of [['Заказ',order],['Изделие',product],['Артикул изделия',article]]){
+    for(const [label,value]of [[documentLabel('Заказ'),order],[documentLabel('Изделие'),product],[documentLabel('Артикул изделия'),article]]){
       const entries=wrapText(label+' '+value,width,font);
       for(const line of entries){book.text(line,MARGIN-.36,book.cursor,font,false,INK);rule(book,MARGIN-.36+textWidth(label,font)+1.2,book.cursor+.24,width-textWidth(label,font)-1.2);book.cursor+=font*1.15;}
     }
     book.cursor-=font*1.15;book.cursor+=font+1.08;book.area='content';
   };
   const begin=continued=>{
-    book.page('Спецификация для производства'+(continued?' · продолжение':''),section,font);
+    book.page(documentLabel('Спецификация для производства')+(continued?documentLabel(' · продолжение'):''),section,font);
     if(continued)book.cursor=font*2.77;else heading();
-    if(book.cursor+headerHeight+pitch>BODY_HEIGHT)throw Error('Название изделия или материала слишком длинное для производственной спецификации.');header();
+    if(book.cursor+headerHeight+pitch>BODY_HEIGHT)throw Error(documentLabel('Название изделия или материала слишком длинное для производственной спецификации.'));header();
   };
   const headingHeight=()=>{
     const metadata=[present(book.stamp.order||book.data.order),present(book.stamp.product||book.data.title||book.report.title),clean(book.data.article||book.report.code||book.report.article)];
@@ -164,16 +165,16 @@ function table(book,{title,section,columns,rows,kind,font=BASE_FONT,headerRows=2
 }
 
 const partColumns=[
-  {key:'number',label:'Поз.',width:30},
-  {key:'blankLength',label:'Длина[L]',group:'Заготовка',width:36},{key:'blankWidth',label:'Ширина[W]',group:'Заготовка',width:36},
-  {key:'quantity',label:'Кол-во',width:35},{key:'thickness',label:'Толщ.',width:30},{key:'material',label:'Материал',width:118},
-  ...['Д1','Д2','Ш1','Ш2'].map((label,i)=>({key:['D1','D2','W1','W2'][i],label,width:20})),
-  {key:'name',label:'Наименование',width:70},{key:'grooves',label:'Паз',width:44},
-  {key:'finishedLength',label:'Длина',group:'Готовая деталь',width:36},{key:'finishedWidth',label:'Ширина',group:'Готовая деталь',width:36},
+  {key:'number',get label(){return documentLabel('Поз.');},width:30},
+  {key:'blankLength',get label(){return documentLabel('Длина[L]');},get group(){return documentLabel('Заготовка');},width:36},{key:'blankWidth',get label(){return documentLabel('Ширина[W]');},get group(){return documentLabel('Заготовка');},width:36},
+  {key:'quantity',get label(){return documentLabel('Кол-во');},width:35},{key:'thickness',get label(){return documentLabel('Толщ.');},width:30},{key:'material',get label(){return documentLabel('Материал');},width:118},
+  ...['Д1','Д2','Ш1','Ш2'].map((label,i)=>({key:['D1','D2','W1','W2'][i],get label(){return documentLabel(label);},width:20})),
+  {key:'name',get label(){return documentLabel('Наименование');},width:70},{key:'grooves',get label(){return documentLabel('Паз');},width:44},
+  {key:'finishedLength',get label(){return documentLabel('Длина');},get group(){return documentLabel('Готовая деталь');},width:36},{key:'finishedWidth',get label(){return documentLabel('Ширина');},get group(){return documentLabel('Готовая деталь');},width:36},
 ];
 function columnsFor(group){
   const profiles=group.kind==='profile'||group.rows.every(row=>row.kind==='profile'),edges=group.rows.some(row=>Object.values(row.edges??{}).some(clean)),grooves=group.rows.some(row=>clean(row.grooves)),thickness=group.rows.some(row=>Number.isFinite(row.thickness??group.thickness));
-  const columns=partColumns.filter(column=>!(profiles&&['blankWidth','finishedWidth'].includes(column.key))&&!(!thickness&&column.key==='thickness')&&!(!edges&&['D1','D2','W1','W2'].includes(column.key))&&!(!grooves&&column.key==='grooves')).map(column=>({...column,...(column.key==='name'&&group.rows.some(row=>clean(row.notes))?{label:'Наименование / примечание'}:{})}));
+  const columns=partColumns.filter(column=>!(profiles&&['blankWidth','finishedWidth'].includes(column.key))&&!(!thickness&&column.key==='thickness')&&!(!edges&&['D1','D2','W1','W2'].includes(column.key))&&!(!grooves&&column.key==='grooves')).map(column=>({...column,...(column.key==='name'&&group.rows.some(row=>clean(row.notes))?{label:documentLabel('Наименование / примечание')}:{})}));
   const total=columns.reduce((sum,column)=>sum+column.width,0);
   return columns.map(column=>({...column,width:column.width/total*(WIDTH-MARGIN*2)}));
 }
@@ -182,7 +183,7 @@ function columnsFor(group){
  * and order-scaled totals; share it with XLSX instead of rebuilding counts here. */
 export function generateProductionDocuments(report,{productionData,module='all',stamp={},includeStamp=true,drawingStyle,edgeReservePercent=0,cuttingPlan=null,cutting={}}={}){
   const data=productionData??(Array.isArray(report?.partMaterials)?report:documentProductionOrderData(report,{module,stamp,edgeReservePercent,cuttingPlan,cutting}));
-  if(!data)throw Error('Не прочитаны данные производственной спецификации. Сформируйте комплект заново.');
+  if(!data)throw Error(documentLabel('Не прочитаны данные производственной спецификации. Сформируйте комплект заново.'));
   const book=new ProductionPages(report,data,{stamp,includeStamp,drawingStyle});
   for(const [groupIndex,group] of (data.partMaterials??[]).entries()){
     if(!group.rows?.length)continue;
@@ -191,10 +192,10 @@ export function generateProductionDocuments(report,{productionData,module='all',
       const position=positions(row),edges=row.edges??{},values={number:position,blankLength:number(row.blankLength),blankWidth:number(row.blankWidth),quantity:count(row.quantity),thickness:number(row.thickness??group.thickness),material:present(row.material||group.material),...Object.fromEntries(['D1','D2','W1','W2'].map(key=>[key,clean(edges[key])])),name:[present(row.name),clean(row.notes)].filter(Boolean).join('\n'),grooves:clean(row.grooves),finishedLength:number(row.finishedLength),finishedWidth:number(row.finishedWidth)};
       return {key:`material-${groupIndex}-row-${index}`,cells:columns.map(column=>values[column.key]),metadata:{numbers:row.numbers??[position],name:row.name,quantity:row.quantity,baseQuantity:row.baseQuantity,blankLength:row.blankLength,blankWidth:row.blankWidth,finishedLength:row.finishedLength,finishedWidth:row.finishedWidth,material:row.material||group.material,thickness:row.thickness??group.thickness,edges,grooves:row.grooves,notes:row.notes}};
     });
-    table(book,{title:'Спецификация на '+present(group.material),section:'production-materials',columns,rows,kind:'production-parts',group:group.material});
+    table(book,{title:documentLabel('Спецификация на ')+present(group.material),section:'production-materials',columns,rows,kind:'production-parts',group:group.material});
   }
   const hardware=(data.hardware??[]).filter(row=>Number.isFinite(row.quantity)&&row.quantity>0);
-  if(hardware.length)table(book,{title:'Спецификация на фурнитуру, покупные изделия',section:'production-hardware',columns:[{key:'name',label:'Наименование',width:365},{key:'code',label:'Артикул',width:136},{key:'quantity',label:'Кол-во',width:50}],font:9.600375,headerRows:1,rows:hardware.map((row,index)=>({key:`hardware-${index}`,cells:[present(row.name),clean(row.code),quantityText(row)],metadata:{name:row.name,code:row.code,unit:row.unit,quantity:row.quantity,baseQuantity:row.baseQuantity}})),kind:'production-hardware'});
-  if(!book.pages.length){book.page('Спецификация для производства','production-empty');book.text('В выбранном составе нет производственных деталей и комплектующих.',MARGIN,book.cursor+10,9,false,INK);}
+  if(hardware.length)table(book,{title:documentLabel('Спецификация на фурнитуру, покупные изделия'),section:'production-hardware',columns:[{key:'name',label:documentLabel('Наименование'),width:365},{key:'code',label:documentLabel('Артикул'),width:136},{key:'quantity',label:documentLabel('Кол-во'),width:50}],font:9.600375,headerRows:1,rows:hardware.map((row,index)=>({key:`hardware-${index}`,cells:[present(row.name),clean(row.code),quantityText(row)],metadata:{name:row.name,code:row.code,unit:row.unit,quantity:row.quantity,baseQuantity:row.baseQuantity}})),kind:'production-hardware'});
+  if(!book.pages.length){book.page(documentLabel('Спецификация для производства'),'production-empty');book.text(documentLabel('В выбранном составе нет производственных деталей и комплектующих.'),MARGIN,book.cursor+10,9,false,INK);}
   return book.finish();
 }

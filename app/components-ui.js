@@ -1,6 +1,6 @@
 import {withRequestTimeout} from './request-abort.js';
 import { COMPONENT_CATEGORIES, filterComponents, withManualComponents } from './model-components.js';
-import {COMPONENT_UNITS,MAX_MANUAL_COMPONENTS} from './component-fields.js';
+import {COMPONENT_UNITS,MAX_MANUAL_COMPONENTS,componentGroupLabel,unitLabel} from './component-fields.js';
 const $=id=>document.getElementById(id),format=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:3});
 const pageSize=40,fields=['name','code','material','note','category','quantity','unit'];
 const el=(tag,text,className)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;};
@@ -32,10 +32,10 @@ export class ComponentsDialog {
       <footer class="components-notes"><p>Панели — готовые детали, а не количество листов для раскроя. Составное изделие считается целиком; число пар и упаковок сверяйте с комплектацией поставщика.</p><p>Дополнения технолога включены в общий список и сохраняются при обновлении модели.</p><p id="components-review-note" hidden></p></footer></div>`;
     $('viewport').append(dialog);
     for(const [key,label] of COMPONENT_CATEGORIES){
-      const option=el('option',label);option.value=key;$('components-category').append(option);
+      const option=el('option',componentGroupLabel(label));option.value=key;$('components-category').append(option);
       if(key!=='review')$('component-category').append(option.cloneNode(true));
     }
-    for(const unit of COMPONENT_UNITS){const option=el('option',unit);option.value=unit;$('component-unit').append(option);}
+    for(const unit of COMPONENT_UNITS){const option=el('option',unitLabel(unit));option.value=unit;$('component-unit').append(option);}
     $('components-open').onclick=()=>this.show();$('components-close').onclick=()=>dialog.close();
     $('components-search').oninput=$('components-category').onchange=()=>{this.page=0;this.render();};
     const turnPage=delta=>{this.page+=delta;this.render();dialog.querySelector('.components-table').scrollIntoView({block:'start'});};
@@ -123,7 +123,7 @@ export class ComponentsDialog {
     $('components-manual-summary').textContent=`Ручные позиции — ${this.manual.length}. Изменить или удалить`;
     const rows=$('components-manual-rows');rows.replaceChildren();
     for(const row of this.manual){
-      const item=el('div',undefined,'components-manual-row'),info=el('div');info.append(el('strong',row.name),el('span',`${format(row.quantity)} ${row.unit}${row.code?' · '+row.code:''}`));
+      const item=el('div',undefined,'components-manual-row'),info=el('div');info.append(el('strong',row.name),el('span',`${format(row.quantity)} ${unitLabel(row.unit)}${row.code?' · '+row.code:''}`));
       const actions=el('div',undefined,'components-row-actions'),edit=el('button','Изменить','button secondary'),remove=el('button','Удалить','button secondary');edit.type=remove.type='button';
       edit.setAttribute('aria-label','Изменить '+row.name);remove.setAttribute('aria-label','Удалить '+row.name);edit.onclick=()=>this.edit(row);
       remove.onclick=()=>{const confirm=el('button','Да, удалить','button secondary'),cancel=el('button','Отмена','button secondary');confirm.type=cancel.type='button';confirm.onclick=()=>this.remove(row);cancel.onclick=()=>{this.renderManual();this.controls();};actions.replaceChildren(el('span','Удалить эту позицию?'),confirm,cancel);};
@@ -132,12 +132,12 @@ export class ComponentsDialog {
   }
   render(){
     if(!this.report)return;
-    const report=withManualComponents(this.report,this.manual),category=$('components-category').value,items=filterComponents(report.items,{query:$('components-search').value,category});
+    const report=withManualComponents(this.report,this.manual),category=$('components-category').value,items=filterComponents(report.items,{query:$('components-search').value,category,groupLabel:componentGroupLabel});
     const totals=$('components-totals');totals.replaceChildren();
     for(const [key,label] of COMPONENT_CATEGORIES){
       const units=report.totalsByUnit[key];if(!Object.keys(units).length&&['objects','review'].includes(key))continue;
       const button=el('button');button.type='button';button.dataset.category=key;button.setAttribute('aria-pressed',String(key===category));
-      button.append(el('span',label),el('strong',Object.entries(units).map(([unit,n])=>`${format(n)} ${unit}`).join(' · ')||'0 шт.'));
+      button.append(el('span',componentGroupLabel(label)),el('strong',Object.entries(units).map(([unit,n])=>`${format(n)} ${unitLabel(unit)}`).join(' · ')||'0 шт.'));
       button.onclick=()=>{$('components-category').value=key;this.page=0;this.render();};totals.append(button);
     }
     $('components-review-note').textContent=report.totals.review?'В разделе «Уточнить» показаны записи, назначение которых нужно проверить перед закупкой.':'';
@@ -147,11 +147,11 @@ export class ComponentsDialog {
     $('components-count').textContent=`Позиций: ${format(items.length)} из ${format(report.items.length)}${items.length?` · Показаны ${start+1}–${end}`:''}`;
     for(const row of items.slice(start,end)){
       const tr=el('tr'),name=el('td'),details=el('td'),quantity=el('td');name.dataset.label='Наименование';details.dataset.label='Материал и примечание';quantity.dataset.label='Количество';
-      name.append(el('small',row.group,'components-group'),el('strong',row.name));
+      name.append(el('small',componentGroupLabel(row.group),'components-group'),el('strong',row.category==='panels'?componentGroupLabel(row.name):row.name));
       if(row.code)name.append(el('span','Код / артикул: '+row.code));
-      if(row.manualQuantity)name.append(el('small',`Добавлено технологом: ${format(row.manualQuantity)} ${row.unit}`,'components-manual-badge'));
+      if(row.manualQuantity)name.append(el('small',`Добавлено технологом: ${format(row.manualQuantity)} ${unitLabel(row.unit)}`,'components-manual-badge'));
       if(row.material)details.append(el('span',row.material));if(row.note)details.append(el('small',row.note));if(!details.childNodes.length)details.textContent='—';
-      quantity.className='components-quantity';quantity.textContent=`${format(row.quantity)} ${row.unit}`;tr.append(name,details,quantity);tbody.append(tr);
+      quantity.className='components-quantity';quantity.textContent=`${format(row.quantity)} ${unitLabel(row.unit)}`;tr.append(name,details,quantity);tbody.append(tr);
     }
     $('components-empty').hidden=!!items.length;$('components-pagination').hidden=pages<=1;
     $('components-page').textContent=`${this.page+1} / ${pages}`;$('components-prev').disabled=this.page===0;$('components-next').disabled=this.page===pages-1;

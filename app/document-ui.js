@@ -1,3 +1,5 @@
+import {documentLabel} from './document-locale.js';
+import {documentEntryControls} from './document-launcher.js';
 import {withRequestTimeout} from './request-abort.js';
 import {documentData} from './document-data.js';
 import {createDocumentBlockSource} from './document-block-source.js';
@@ -6,23 +8,28 @@ import {generateDocumentBundle,DOCUMENT_FILE_TITLES} from './document-bundle.js'
 import {generateProductionBundle} from './document-production-bundle.js';
 import {generateStandaloneCuttingFiles} from './document-production-cutting-files.js';
 import {documentArchive,documentFileName,documentPDFFileName} from './document-archive.js';
-import {documentPageSVG} from './document-pages.js';
-import {ASSEMBLY_VIEW_LABELS,normalizeAssemblyViews} from './document-technical-pages.js';
+import {printDocumentSheet} from './document-sheet-print.js';
+import {ASSEMBLY_VIEW_LABELS,ASSEMBLY_SPECIFICATION_SECTIONS,normalizeAssemblySpecificationSections,normalizeAssemblyViews} from './document-technical-pages.js';
 import {escapeText,mm} from './drawing-svg.js';
-import {cuttingGrain,cuttingMaterials,cuttingPartKey,cuttingPartSignature,cuttingPartSettings,documentBlankSize,MAX_CUTTING_GLUE_ALLOWANCE,validCuttingGlueAllowance} from './document-cutting-data.js';
+import {cuttingGrain,cuttingMaterials,nextCuttingStockId,cuttingPartKey,cuttingPartSignature,cuttingPartSettings,documentBlankSize,MAX_CUTTING_GLUE_ALLOWANCE,validCuttingGlueAllowance} from './document-cutting-data.js';
 import {deriveCuttingGrainLayout} from './document-cutting-grain-layout.js';
 import {CUTTING_LABEL_LIMITS,DEFAULT_CUTTING_LABEL_FORMAT} from './document-cutting-labels.js';
 import {selectDocumentDimensionModules} from './document-dimensions.js';
 import {specialPanelKind} from './document-panel-kinds.js';
 import {DOCUMENT_LINE_COLORS,normalizeDocumentLineStyle} from './document-line-style.js';
 import {documentSettingsTemplate,applyDocumentSettingsTemplate} from './document-settings-template.js';
-import {inferSheetFormat} from './document-sheet-format.js';
-import {CuttingSession} from './document-cutting-session.js';
+import {inferSheetFormat,materialSheetSettings} from './document-sheet-format.js';
+import {CuttingSession,matchingCuttingPlan} from './document-cutting-session.js';
+import {openMaterialUsage,closeMaterialUsage} from './material-usage-ui.js';
+import {calculateMaterialUsage} from './material-usage-calculation.js';
 import {cuttingPartOrderOptions} from './document-cutting-workspace.js';
 import {DocumentPackageSession} from './document-package-session.js';
 import {DocumentCoverSettings} from './document-cover-ui.js';
 import {groupDocumentModules} from './document-module-identity.js';
 import {isGolaModule} from './document-production-kinds.js';
+import {AssemblyDimensionEditor} from './document-assembly-dimension-ui.js';
+import {DocumentSheetViewport} from './document-sheet-viewport.js';
+import {AssemblySheetSelection} from './document-sheet-selection.js';
 
 const STAMP_FIELDS=['company','product','order','developer','quantity','client','date','readyDate','information'];
 const CUTTING_LABEL_FIELDS={width:'Ширина этикетки, мм',height:'Высота этикетки, мм',gap:'Зазор между этикетками, мм'};
@@ -30,24 +37,32 @@ const CUTTING_LABEL_INPUTS=Object.keys(CUTTING_LABEL_FIELDS).map(field=>'cutting
 const STAMP_STORAGE='mebelview-document-stamp-v1:';
 const TEMPLATE_STORAGE='mebelview-document-templates-v1';
 const FULL_PACKS=['general','production'];
-const PACKS={production:{title:'Производственный комплект'},general:{title:'Полный комплект · отдельные PDF'},assembly:{title:'Общий и сборочные чертежи'},steps:{title:'Комплект пошаговой сборки'},parts:{title:'Присадка и чертежи деталей'},'parts-length':{title:'Присадка вдоль длины'},cutting:{title:'Карты раскроя'},'cutting-specification':{title:'Спецификация раскроя'},procurement:{title:'Ведомости'}};
+const REFERENCE_ASSEMBLY_PACKS=['assembly-classic',...FULL_PACKS];
+const ASSEMBLY_PACKS=['assembly',...REFERENCE_ASSEMBLY_PACKS];
+const PACKS={production:{title:'Производственный комплект'},general:{title:'Полный комплект · отдельные PDF'},'assembly-classic':{title:'Сборочные чертежи'},assembly:{title:'Общий и сборочные чертежи'},steps:{title:'Комплект пошаговой сборки'},parts:{title:'Присадка и чертежи деталей'},'parts-length':{title:'Присадка вдоль длины'},cutting:{title:'Карты раскроя'},'cutting-specification':{title:'Спецификация раскроя'},procurement:{title:'Ведомости'}};
 const PACK_ENTRIES=['steps-open','parts-open','cutting-open'];
-const PACK_TABS={procurement:'Ведомости',parts:'Присадка и чертежи',cutting:'Раскрой',steps:'Пошаговая сборка',assembly:'Общий чертёж'};
+const PACK_TABS={procurement:'Ведомости',parts:'Присадка и чертежи','assembly-classic':'Сборочные чертежи',steps:'Пошаговая сборка',assembly:'Общий чертёж'};
+const CUT_MODES={saw:'Форматная пила',cnc:'Нестинг ЧПУ'};
 const CUT_TABS={settings:'Параметры',materials:'Материалы и остатки',parts:'Склейка',edges:'Кромки и пазы',grain:'Непрерывный рисунок',facades:'Фасады',editor:'Редактор',print:'Печать'};
+const CNC_SHARED_TABS=['materials','parts','print'];
 const tabButtons=(tabs,prefix,panel)=>Object.entries(tabs).map(([id,label],index)=>
-  `<button id="documents-${prefix}-${id}" type="button" role="tab" aria-controls="documents-${panel||'cut-panel-'+id}" aria-selected="${index===0}" tabindex="${index===0?0:-1}">${label}</button>`).join('');
-const CUTTING_FIELDS=['cutting-kerf','cutting-trim','cutting-jointing-allowance','cutting-min-remnant-length','cutting-min-remnant-width','cutting-edge-overhang','cutting-min-strip-width','cutting-max-cut-length'];
-const CUTTING_CHECKS=['cutting-subtract-edges','cutting-jointing'];
+  `<button id="documents-${prefix}-${id}" type="button" role="tab" aria-controls="documents-${panel||'cut-panel-'+id}" aria-selected="${index===0}" tabindex="${index===0?0:-1}">${documentLabel(label)}</button>`).join('');
+const CUTTING_FIELDS=['cutting-kerf','cutting-trim','cutting-jointing-allowance','cutting-min-remnant-length','cutting-min-remnant-width','cutting-min-strip-width','cutting-max-cut-length'];
+const CUTTING_CHECKS=['cutting-model-edges','cutting-subtract-edges','cutting-jointing'];
 const CUTTING_DETAIL_FIELDS=['subtractEdges','jointing','jointingAllowance','respectGrain'];
 const CUTTING_PART_FIELDS=[...CUTTING_DETAIL_FIELDS,'glueAllowance'];
-const CUT_PRINT_FIELDS={printPartsList:'parts-list',printMapParts:'map-parts',printMaterialSummary:'material-summary',printEdgeMarks:'edge-marks',printGrooves:'grooves'};
+const FACADE_MODEL_FIELDS={subtractEdges:'modelSubtractEdges',jointing:'modelJointing'};
+const CUT_PRINT_FIELDS={printMapParts:'map-parts',printMaterialSummary:'material-summary',printEdgeMarks:'edge-marks',printGrooves:'grooves'};
 const CUTTING_LAYOUT_FIELDS=['cutting-optimization','cutting-workshop-extra-sheets','cutting-direction','cutting-strip-order','cutting-part-order','cutting-paper','cutting-print-mode','cutting-summary','cutting-operators','cutting-csv','cutting-dxf','cutting-dxf-origin','cutting-labels',...Object.values(CUT_PRINT_FIELDS).map(id=>'cutting-print-'+id)];
 const PART_FIELDS=['part-axes','part-density','part-font-scale','part-hole-table','part-cutout-dimensions','part-length-pdf','part-only-machined','part-merge-identical'];
 const PART_FONT_SCALES=[1,1.15,1.3];
 const ASSEMBLY_FONT_SIZES=[10,12,14];
 const ASSEMBLY_ORIENTATIONS=['landscape','portrait'];
 const ASSEMBLY_VIEWS=Object.keys(ASSEMBLY_VIEW_LABELS);
-const ASSEMBLY_FIELDS=['assembly-font-size','assembly-orientation','assembly-module','assembly-separate','page-separate',...ASSEMBLY_VIEWS.map(view=>'assembly-view-'+view)];
+const ASSEMBLY_SPECIFICATION_FIELDS=Object.keys(ASSEMBLY_SPECIFICATION_SECTIONS);
+const ASSEMBLY_FIELDS=['assembly-font-size','assembly-orientation','assembly-module','assembly-separate','page-separate',
+  'assembly-axonometric-only','assembly-specifications-separate',...ASSEMBLY_VIEWS.map(view=>'assembly-view-'+view),
+  ...ASSEMBLY_SPECIFICATION_FIELDS.map(kind=>'assembly-section-'+kind)];
 const CUTTING_DIRECTIONS=['auto','length','width'];
 const CUTTING_PRIORITIES=['balanced','material','speed','workshop'];
 const WORKSHOP_SHEET_BUDGETS=Array.from({length:11},(_,index)=>index);
@@ -104,7 +119,7 @@ function moduleScopeChoices(report){
 }
 
 export class ProjectDocuments{
-  constructor({captureView,pickCuttingParts,openOverall}={}){
+  constructor({captureView,pickCuttingParts,openOverall,entryControls}={}){
     this.openOverall=openOverall;
     this.scopeSessions=new WeakMap();
     this.pickInScene=pickCuttingParts;
@@ -149,9 +164,19 @@ export class ProjectDocuments{
       <button id="documents-close" class="button secondary">Закрыть</button>
     </header>
     <div class="documents-navigation-shell">
-      <div class="documents-tabbar"><div id="documents-tabs" class="documents-tabs" role="tablist" aria-label="Разделы комплекта">${tabButtons(PACK_TABS,'tab','active-panel')}</div></div>
+      <div class="documents-tabbar" id="documents-tabbar"><div id="documents-tabs" class="documents-tabs" role="tablist" aria-label="Разделы комплекта">${tabButtons(PACK_TABS,'tab','active-panel')}</div></div>
+      <div id="documents-cut-modes" class="documents-tabs" role="tablist" aria-label="${documentLabel('Способ раскроя')}" hidden>${tabButtons(CUT_MODES,'mode','active-panel')}</div>
       <div id="documents-cut-tabs" class="documents-tabs documents-cut-tabs" role="tablist" aria-label="Разделы раскроя" hidden>${tabButtons(CUT_TABS,'cut-tab')}</div>
     </div>
+    <section id="documents-cnc-panel" role="tabpanel" aria-labelledby="documents-mode-cnc" hidden>
+      <label class="documents-field">${documentLabel('Состав раскроя')}<select id="documents-cnc-module"></select></label>
+      <details id="documents-cnc-materials" class="cnc-edge-settings documents-cutting"><summary>${documentLabel(CUT_TABS.materials)}</summary></details>
+      <details id="documents-cnc-parts" class="cnc-edge-settings documents-cutting"><summary>${documentLabel(CUT_TABS.parts)}</summary></details>
+      <details id="documents-cnc-edges" class="cnc-edge-settings"><summary>Кромка и припуски</summary></details>
+      <details id="documents-cnc-facades" class="cnc-edge-settings"><summary>${documentLabel('Фасады')}</summary><div id="documents-cnc-facade-settings"></div></details>
+      <details id="documents-cnc-print" class="cnc-edge-settings documents-cutting"><summary>${documentLabel(CUT_TABS.print)}</summary></details>
+      <div id="documents-cnc-workspace"></div>
+    </section>
     <div id="documents-active-panel" class="documents-active-panel" role="tabpanel" aria-labelledby="documents-tab-procurement">
     <p id="documents-status" class="documents-status" role="status" aria-live="polite"></p><p id="documents-error" class="form-error" role="alert" hidden></p>
     <details id="documents-templates" class="documents-templates"><summary>Шаблоны заполнения</summary>
@@ -181,11 +206,19 @@ export class ProjectDocuments{
       <label class="documents-field">Размер цифр на сборочных чертежах<select id="documents-assembly-font-size"><option value="">Обычный</option>${ASSEMBLY_FONT_SIZES.map(size=>`<option value="${size}">${size} пт</option>`).join('')}</select></label>
       <fieldset class="documents-assembly-views" id="documents-assembly-views">
         <legend>Основные виды на сборочных чертежах</legend>
-        <div class="documents-assembly-view-choices">${ASSEMBLY_VIEWS.map(view=>`<label class="documents-check"><input id="documents-assembly-view-${view}" type="checkbox" value="${view}"${view==='front'?' checked':''}> ${ASSEMBLY_VIEW_LABELS[view]}</label>`).join('')}</div>
+        <label id="documents-assembly-axonometric-field" class="documents-check" hidden><input id="documents-assembly-axonometric-only" type="checkbox"> ${documentLabel('Только аксонометрия')}</label>
+        <div id="documents-assembly-view-choices" class="documents-assembly-view-choices">${ASSEMBLY_VIEWS.map(view=>`<label class="documents-check"><input id="documents-assembly-view-${view}" type="checkbox" value="${view}"${view==='front'?' checked':''}> ${ASSEMBLY_VIEW_LABELS[view]}</label>`).join('')}</div>
         <span id="documents-assembly-views-notice" role="status"></span>
       </fieldset>
+      <fieldset id="documents-assembly-specifications" class="documents-assembly-views documents-assembly-specifications" hidden>
+        <legend>${documentLabel('Разделы спецификаций')}</legend>
+        <div class="documents-assembly-view-choices">
+          ${ASSEMBLY_SPECIFICATION_FIELDS.map(kind=>`<label class="documents-check"><input id="documents-assembly-section-${kind}" type="checkbox" checked> ${documentLabel(ASSEMBLY_SPECIFICATION_SECTIONS[kind])}</label>`).join('')}
+        </div>
+        <label class="documents-check"><input id="documents-assembly-specifications-separate" type="checkbox"> ${documentLabel('Спецификации на отдельных листах')}</label>
+      </fieldset>
       <div id="documents-assembly-module-options" class="documents-assembly-module-options" hidden>
-        <label class="documents-field">Сборочный лист<select id="documents-assembly-module"></select></label>
+        <label class="documents-field">Оформление листа блока<select id="documents-assembly-module"></select></label>
         <label class="documents-check"><input id="documents-assembly-separate" type="checkbox"> Модель на весь лист, спецификация на следующем</label>
       </div>
     </section>
@@ -203,19 +236,23 @@ export class ProjectDocuments{
       <div id="documents-part-length-pdf-field"><label class="documents-check"><input id="documents-part-length-pdf" type="checkbox" checked> Добавить PDF «Присадка вдоль длины»</label></div>
       <p id="documents-part-length-hint" class="documents-option-note" hidden>В таблице координат остаются X и Y.</p>
     </section>
-    <label id="documents-edge-reserve-field" class="documents-field documents-edge-reserve">Запас кромки, %<input id="documents-edge-reserve" type="number" min="0" max="1000" step="any" value="0" inputmode="decimal" aria-describedby="documents-edge-reserve-hint"><span id="documents-edge-reserve-hint" class="documents-option-note">Запас начисляется на чистый метраж вместе со свесами. В ведомости каждый вклад указан отдельно.</span></label>
+    <div id="documents-edge-reserve-field" class="documents-edge-reserve">
+      <label class="documents-field">Запас кромки, %<input id="documents-edge-reserve" type="number" min="0" max="1000" step="any" value="0" inputmode="decimal" aria-describedby="documents-edge-reserve-hint"><span id="documents-edge-reserve-hint" class="documents-option-note">Запас начисляется на чистый метраж вместе со свесами. В ведомости каждый вклад указан отдельно.</span></label>
+      <label class="documents-field">Свес ленты кромки на каждом конце, мм<input id="documents-cutting-edge-overhang" type="number" min="0" max="1000" step="any" value="0" inputmode="decimal" aria-describedby="documents-cutting-edge-overhang-note"><span id="documents-cutting-edge-overhang-note" class="documents-option-note">Добавляется с обоих концов каждого кромимого участка. Процент запаса начисляется после свесов.</span></label>
+    </div>
     <section id="documents-register-editor" hidden></section>
     <p id="documents-dimension-hint" class="documents-dimension-hint" hidden></p>
-    <div id="documents-additions" class="documents-additions"><div><label class="documents-check"><input id="documents-frame-facades" type="checkbox" aria-describedby="documents-frame-hint"> Чертежи рамочных фасадов</label><p id="documents-frame-hint" class="documents-option-note"></p></div><div><label class="documents-check"><input id="documents-cutting-plans" type="checkbox" aria-describedby="documents-cutting-hint" aria-controls="documents-cutting"> Примерный раскрой листов</label><p id="documents-cutting-hint" class="documents-option-note"></p></div></div>
+    <div id="documents-additions" class="documents-additions"><div><label class="documents-check"><input id="documents-frame-facades" type="checkbox" aria-describedby="documents-frame-hint"> Чертежи рамочных фасадов</label><p id="documents-frame-hint" class="documents-option-note"></p></div></div>
     <details id="documents-cutting" class="documents-cutting" hidden open><summary>Настройки раскроя</summary>
       <section id="documents-cut-panel-settings" class="documents-cut-panel" role="tabpanel" aria-labelledby="documents-cut-tab-settings">
+      <p class="documents-option-note">Пила делит лист на полосы, затем режет полосы на заготовки.</p>
       <p id="documents-cutting-scope" class="documents-option-note" hidden></p><div class="documents-cutting-common"><div class="documents-field documents-cutting-kerf"><label for="documents-cutting-kerf"><strong>Толщина диска / ширина пропила, мм</strong> <span class="documents-required">Обязательно</span></label><input id="documents-cutting-kerf" type="number" min="0" max="100000" step="any" inputmode="decimal" required aria-describedby="documents-cutting-kerf-hint documents-cutting-common-error"><p id="documents-cutting-kerf-hint" class="documents-option-note documents-cutting-field-note">Укажите фактическую ширину реза вашего станка. Для расчёта без пропила введите 0.</p></div><div class="documents-field"><label for="documents-cutting-trim"><strong>Обрезка с каждого края листа, мм</strong> <span class="documents-required">Обязательно</span></label><input id="documents-cutting-trim" type="number" min="0" max="100000" step="any" value="10" inputmode="decimal" required aria-describedby="documents-cutting-trim-hint documents-cutting-common-error"><p id="documents-cutting-trim-hint" class="documents-option-note documents-cutting-field-note">Отступ от каждого края листа до деталей. Укажите 0, если обрезка не нужна.</p></div></div>
       <p id="documents-cutting-common-error" class="form-error" hidden></p>
       <div class="documents-cutting-strategy">
         <select id="documents-cutting-direction" aria-hidden="true" tabindex="-1" hidden><option value="auto">Автоматически</option><option value="length">Продольно · вдоль длины листа</option><option value="width">Вертикально · вдоль ширины листа</option></select>
         <select id="documents-cutting-strip-order" aria-hidden="true" tabindex="-1" hidden><option value="none">По расчёту</option><option value="wide-first">От широких к узким</option><option value="narrow-first">От узких к широким</option><option value="wide-middle">Широкие в середине</option><option value="narrow-middle">Узкие в середине</option></select>
         <div class="documents-cut-choices"><h3 id="documents-direction-label">Первые резы</h3><div class="documents-cut-tiles directions" role="group" aria-labelledby="documents-direction-label">${cuttingTiles('direction',CUT_DIRECTION_CARDS)}</div></div>
-        <div class="documents-cut-choices"><h3 id="documents-order-label">Порядок полос</h3><div class="documents-cut-tiles strips" role="group" aria-labelledby="documents-order-label">${cuttingTiles('strip-order',CUT_ORDER_CARDS)}</div></div>
+        <div class="documents-cut-choices"><h3 id="documents-order-label">Порядок полос</h3><p class="documents-option-note">Задаёт последовательность широких и узких полос на карте.</p><div class="documents-cut-tiles strips" role="group" aria-labelledby="documents-order-label">${cuttingTiles('strip-order',CUT_ORDER_CARDS)}</div></div>
       </div>
       <p id="documents-cutting-direction-note" class="documents-option-note"></p>
       <label class="documents-field documents-cutting-priority">Детали внутри полосы<select id="documents-cutting-part-order" aria-describedby="documents-cutting-part-order-hint">${cuttingPartOrderSelectOptions('auto')}</select><span id="documents-cutting-part-order-hint" class="documents-option-note">Ширина детали измеряется поперёк полосы.</span></label>
@@ -236,9 +273,10 @@ export class ProjectDocuments{
             <div id="documents-cutting-setup-actions" class="documents-cutting-setup-actions" hidden><button id="documents-cutting-stock-open" type="button" class="button secondary">Открыть склад</button></div>
           </header>
           <section id="documents-cutting-stock-panel" hidden></section>
+          <p id="documents-cutting-remnant-hint" class="documents-option-note">Остаток попадёт в список полезных, если обе стороны достигнут заданных минимумов.</p>
           <div class="documents-cutting-strategy documents-cutting-remnant-limits">
-            <label class="documents-field">Длинная сторона полезного остатка от, мм<input id="documents-cutting-min-remnant-length" type="number" min="0" max="100000" step="any" value="0" inputmode="decimal" aria-describedby="documents-cutting-common-error"></label>
-            <label class="documents-field">Короткая сторона полезного остатка от, мм<input id="documents-cutting-min-remnant-width" type="number" min="0" max="100000" step="any" value="0" inputmode="decimal" aria-describedby="documents-cutting-common-error"></label>
+            <label class="documents-field">Длинная сторона полезного остатка от, мм<input id="documents-cutting-min-remnant-length" type="number" min="0" max="100000" step="any" value="0" inputmode="decimal" aria-describedby="documents-cutting-remnant-hint documents-cutting-common-error"></label>
+            <label class="documents-field">Короткая сторона полезного остатка от, мм<input id="documents-cutting-min-remnant-width" type="number" min="0" max="100000" step="any" value="0" inputmode="decimal" aria-describedby="documents-cutting-remnant-hint documents-cutting-common-error"></label>
           </div>
           <div id="documents-cutting-materials" class="documents-cutting-materials"></div>
         </section>
@@ -262,13 +300,12 @@ export class ProjectDocuments{
         <div class="documents-cutting-part-pages"><button type="button" id="documents-cutting-model-parts-prev" class="button secondary">Назад</button><span id="documents-cutting-model-parts-page" role="status"></span><button type="button" id="documents-cutting-model-parts-next" class="button secondary">Далее</button></div>
       </section>
       <section id="documents-cut-panel-edges" class="documents-cut-panel" role="tabpanel" aria-labelledby="documents-cut-tab-edges" hidden>
-        <section class="documents-cutting-parts" aria-labelledby="documents-cutting-sizing-title"><h3 id="documents-cutting-sizing-title" class="documents-cutting-sizing-title">Кромка и припуски</h3><div class="documents-cutting-size-options"><label class="documents-check"><input id="documents-cutting-subtract-edges" type="checkbox" aria-describedby="documents-cutting-size-hint"> Вычитать толщину кромки</label><label class="documents-check"><input id="documents-cutting-jointing" type="checkbox" aria-controls="documents-cutting-jointing-field" aria-describedby="documents-cutting-size-hint"> Добавлять припуск на прифуговку</label><label id="documents-cutting-jointing-field" class="documents-field documents-cutting-jointing" hidden>Припуск на каждую кромимую сторону, мм<input id="documents-cutting-jointing-allowance" type="number" min="0" max="100" step="any" inputmode="decimal" disabled aria-describedby="documents-cutting-jointing-hint documents-cutting-common-error"><span id="documents-cutting-jointing-hint" class="documents-option-note">Укажите вручную, больше 0 и не более 100 мм. Припуск добавляется только на стороны с кромкой.</span></label></div><p id="documents-cutting-size-hint" class="documents-option-note documents-cutting-size-hint" role="status" aria-live="polite"></p>
-        <label class="documents-field documents-cutting-priority">Свес ленты кромки на каждом конце, мм<input id="documents-cutting-edge-overhang" type="number" min="0" max="1000" step="any" value="0" inputmode="decimal" aria-describedby="documents-cutting-edge-overhang-note documents-cutting-common-error"><span id="documents-cutting-edge-overhang-note" class="documents-option-note">Добавляется с обоих концов каждого кромимого участка. Процент запаса начисляется после свесов.</span></label>
+        <section class="documents-cutting-parts" aria-labelledby="documents-cutting-sizing-title"><h3 id="documents-cutting-sizing-title" class="documents-cutting-sizing-title">Кромка и припуски</h3><label class="documents-check"><input id="documents-cutting-model-edges" type="checkbox" checked aria-describedby="documents-cutting-size-hint"> Учитывать подрезку и прифуговку из БАЗИС</label><div id="documents-cutting-manual-edges" class="documents-cutting-size-options" hidden><label class="documents-check"><input id="documents-cutting-subtract-edges" type="checkbox" aria-describedby="documents-cutting-size-hint"> Вычитать толщину кромки</label><label class="documents-check"><input id="documents-cutting-jointing" type="checkbox" aria-controls="documents-cutting-jointing-field" aria-describedby="documents-cutting-size-hint"> Добавлять припуск на прифуговку</label><label id="documents-cutting-jointing-field" class="documents-field documents-cutting-jointing" hidden>Припуск на каждую кромимую сторону, мм<input id="documents-cutting-jointing-allowance" type="number" min="0" max="100" step="any" inputmode="decimal" disabled aria-describedby="documents-cutting-jointing-hint documents-cutting-common-error"><span id="documents-cutting-jointing-hint" class="documents-option-note">Укажите вручную, больше 0 и не более 100 мм. Припуск добавляется только на стороны с кромкой.</span></label></div><p id="documents-cutting-size-hint" class="documents-option-note documents-cutting-size-hint" role="status" aria-live="polite"></p>
         <div class="documents-cutting-part-pick"${pickCuttingParts?'':' hidden'}>
           <button type="button" id="documents-cutting-edge-pick" class="button primary">Выбрать детали в 3D</button>
           <p id="documents-cutting-edge-selection" class="documents-option-note" role="status"></p>
         </div>
-        <details id="documents-cutting-parts" class="documents-cutting-parts"><summary>Настройки деталей <span id="documents-cutting-parts-count"></span></summary>${detailFilters}<label class="documents-field documents-cutting-search">Найти деталь или модуль<input id="documents-cutting-part-search" type="search" placeholder="Номер, название, материал или модуль" autocomplete="off"></label><div id="documents-cutting-part-list" class="documents-cutting-part-list"></div><div class="documents-cutting-part-pages"><button id="documents-cutting-part-prev" type="button" class="button secondary">Назад</button><span id="documents-cutting-part-page" role="status" aria-live="polite"></span><button id="documents-cutting-part-next" type="button" class="button secondary">Далее</button></div><button id="documents-cutting-parts-reset" type="button" class="button secondary">Вернуть общие настройки всем деталям</button></details></section>
+        <details id="documents-cutting-parts" class="documents-cutting-parts"><summary>Настройки деталей <span id="documents-cutting-parts-count"></span></summary><p class="documents-option-note">Индивидуальные настройки заменяют общие для выбранной детали. Ниже показан итоговый размер заготовки.</p>${detailFilters}<label class="documents-field documents-cutting-search">Найти деталь или модуль<input id="documents-cutting-part-search" type="search" placeholder="Номер, название, материал или модуль" autocomplete="off"></label><div id="documents-cutting-part-list" class="documents-cutting-part-list"></div><div class="documents-cutting-part-pages"><button id="documents-cutting-part-prev" type="button" class="button secondary">Назад</button><span id="documents-cutting-part-page" role="status" aria-live="polite"></span><button id="documents-cutting-part-next" type="button" class="button secondary">Далее</button></div><button id="documents-cutting-parts-reset" type="button" class="button secondary">Вернуть общие настройки всем деталям</button></details></section>
       </section>
       <section id="documents-cut-panel-grain" class="documents-cut-panel" role="tabpanel" aria-labelledby="documents-cut-tab-grain" hidden>
         ${grainEditor}
@@ -282,27 +319,27 @@ export class ProjectDocuments{
         <div id="documents-cutting-facade-groups" class="documents-facade-groups"></div>
       </section>
       <section id="documents-cut-panel-editor" class="documents-cut-panel" role="tabpanel" aria-labelledby="documents-cut-tab-editor" hidden>
-        <p id="documents-cutting-editor-empty" class="documents-cutting-empty">Нажмите «Рассчитать раскрой», чтобы открыть карту и вручную расставить детали.</p>
+        <div id="documents-cutting-editor-empty" class="documents-cutting-empty"><p class="documents-option-note">Рассчитайте карты, чтобы перемещать детали между листами и менять их положение.</p><button id="documents-cutting-editor-build" type="button" class="button primary">Рассчитать раскрой</button></div>
         <section id="documents-cutting-workspace" hidden></section>
       </section>
       <section id="documents-cut-panel-print" class="documents-cut-panel" role="tabpanel" aria-labelledby="documents-cut-tab-print" hidden>
       <div id="documents-cutting-print" class="documents-print-options">
+        <p class="documents-option-note">Формат и цвет применяются к PDF-картам. Дополнительные файлы войдут в архив.</p>
         <div class="documents-cutting-strategy">
           <label class="documents-field">Формат бумаги<select id="documents-cutting-paper"><option value="a4">А4</option><option value="a3">А3</option></select></label>
           <label class="documents-field">Цвет печати<select id="documents-cutting-print-mode"><option value="color">Цветная</option><option value="mono">Оттенки серого</option><option value="outline">Только контуры</option></select></label>
         </div>
         <div class="documents-print-toggles">
-        <label class="documents-check"><input id="documents-cutting-print-parts-list" type="checkbox" checked> Список деталей</label>
-        <label class="documents-check"><input id="documents-cutting-print-map-parts" type="checkbox" checked> Таблица деталей на карте</label>
-        <label class="documents-check"><input id="documents-cutting-print-material-summary" type="checkbox" checked> Расход материала</label>
-        <label class="documents-check"><input id="documents-cutting-print-edge-marks" type="checkbox" checked> Обозначения кромки</label>
-        <label class="documents-check"><input id="documents-cutting-print-grooves" type="checkbox" checked> Пазы</label>
-        <label class="documents-check"><input id="documents-cutting-summary" type="checkbox"> Отдельная сводка всех материалов</label>
-        <label class="documents-check"><input id="documents-cutting-operators" type="checkbox"> Пошаговый список резов</label>
-        <label class="documents-check"><input id="documents-cutting-csv" type="checkbox"> Ведомость деталей CSV</label>
-        <label class="documents-check"><input id="documents-cutting-dxf" type="checkbox"> Чертежи раскроя DXF</label>
-        <label id="documents-cutting-dxf-origin-field" class="documents-field documents-cutting-priority" hidden>Начало координат DXF<select id="documents-cutting-dxf-origin"><option value="bottom-left">Левый нижний угол</option><option value="bottom-right">Правый нижний угол</option><option value="top-left">Левый верхний угол</option><option value="top-right">Правый верхний угол</option></select></label>
-        <label class="documents-check"><input id="documents-cutting-labels" type="checkbox" aria-controls="documents-cutting-label-format"> Этикетки деталей и остатков</label>
+        <div><label class="documents-check"><input id="documents-cutting-print-map-parts" type="checkbox" aria-describedby="documents-cutting-print-map-parts-hint" checked> Таблица деталей на карте</label><p id="documents-cutting-print-map-parts-hint" class="documents-option-note">Позиции, размеры и количество деталей на конкретном листе.</p></div>
+        <div><label class="documents-check"><input id="documents-cutting-print-material-summary" type="checkbox" aria-describedby="documents-cutting-print-material-summary-hint" checked> Расход материала</label><p id="documents-cutting-print-material-summary-hint" class="documents-option-note">Добавляет в PDF каждого материала сводку по расходу.</p></div>
+        <div><label class="documents-check"><input id="documents-cutting-print-edge-marks" type="checkbox" aria-describedby="documents-cutting-print-edge-marks-hint" checked> Обозначения кромки</label><p id="documents-cutting-print-edge-marks-hint" class="documents-option-note">Помечает кромимые стороны заготовки на схеме.</p></div>
+        <div><label class="documents-check"><input id="documents-cutting-print-grooves" type="checkbox" aria-describedby="documents-cutting-print-grooves-hint" checked> Пазы</label><p id="documents-cutting-print-grooves-hint" class="documents-option-note">Наносит на заготовки пазы, которые есть в модели.</p></div>
+        <div><label class="documents-check"><input id="documents-cutting-summary" type="checkbox" aria-describedby="documents-cutting-summary-hint"> Отдельная сводка всех материалов</label><p id="documents-cutting-summary-hint" class="documents-option-note">Добавляет отдельный PDF с суммарным расходом по материалам.</p></div>
+        <div><label class="documents-check"><input id="documents-cutting-operators" type="checkbox" aria-describedby="documents-cutting-operators-hint"> Номера резов на карте</label><p id="documents-cutting-operators-hint" class="documents-option-note">Ставит номер операции рядом с линией реза.</p></div>
+        <div><label class="documents-check"><input id="documents-cutting-csv" type="checkbox" aria-describedby="documents-cutting-csv-hint"> Ведомость деталей CSV</label><p id="documents-cutting-csv-hint" class="documents-option-note">Добавляет таблицу, которую можно открыть в Excel.</p></div>
+        <div><label class="documents-check"><input id="documents-cutting-dxf" type="checkbox" aria-describedby="documents-cutting-dxf-hint"> Чертежи раскроя DXF</label><p id="documents-cutting-dxf-hint" class="documents-option-note">Добавляет векторные карты листов для CAD.</p></div>
+        <label id="documents-cutting-dxf-origin-field" class="documents-field documents-cutting-priority" hidden>Начало координат DXF<select id="documents-cutting-dxf-origin"><option value="bottom-left">Левый нижний угол</option><option value="bottom-right">Правый нижний угол</option><option value="top-left">Левый верхний угол</option><option value="top-right">Правый верхний угол</option></select><span class="documents-option-note">Выберите угол листа, от которого ваша программа отсчитывает координаты.</span></label>
+        <div><label class="documents-check"><input id="documents-cutting-labels" type="checkbox" aria-describedby="documents-cutting-labels-hint" aria-controls="documents-cutting-label-format"> Этикетки деталей и остатков</label><p id="documents-cutting-labels-hint" class="documents-option-note">Создаёт PDF этикеток для деталей и полезных остатков.</p></div>
         <fieldset id="documents-cutting-label-format" class="documents-cutting-label-format" hidden>
           <legend>Термопринтер</legend>
           <div class="documents-cutting-strategy">
@@ -325,7 +362,55 @@ export class ProjectDocuments{
     <section class="documents-output" id="documents-output">
       <label id="documents-file-field" class="documents-field" hidden>Документ раздела<select id="documents-file"></select></label>
       <div id="documents-downloads" class="documents-downloads" hidden></div>
-      <div class="documents-body" id="documents-body" hidden><aside class="documents-index"><label for="documents-page">Лист комплекта</label><select id="documents-page"></select><nav id="documents-list" aria-label="Список чертежей и спецификаций"></nav></aside><section class="documents-preview"><div class="documents-navigation"><button id="documents-prev" class="button secondary" aria-label="Предыдущий лист">Назад</button><span id="documents-count"></span><button id="documents-next" class="button secondary" aria-label="Следующий лист">Далее</button><button id="documents-zoom" class="button secondary" aria-pressed="false">Увеличить лист</button></div><label id="documents-page-separate-field" class="documents-check" hidden><input id="documents-page-separate" type="checkbox"> Модель на весь лист, спецификация на следующем</label><div class="documents-paper" id="documents-paper"><div id="documents-sheet"></div></div></section></div>
+      <div class="documents-body" id="documents-body" hidden>
+        <aside class="documents-index">
+          <label for="documents-page">Лист комплекта</label><select id="documents-page"></select>
+          <button id="documents-sheet-list-toggle" type="button" class="documents-sheet-list-toggle" aria-expanded="false" aria-controls="documents-sheet-list" hidden>Листы для PDF <span id="documents-sheet-count-mobile"></span></button>
+          <div id="documents-sheet-list">
+            <div id="documents-sheet-actions" class="documents-sheet-actions" hidden>
+              <label><input id="documents-sheet-all" type="checkbox"> Все листы</label>
+              <span id="documents-sheet-count" role="status"></span>
+            </div>
+            <nav id="documents-list" aria-label="Список чертежей и спецификаций"></nav>
+          </div>
+        </aside>
+        <section class="documents-preview">
+          <div class="documents-navigation">
+            <button id="documents-prev" class="button secondary" aria-label="Предыдущий лист">Назад</button><span id="documents-count"></span>
+            <button id="documents-next" class="button secondary" aria-label="Следующий лист">Далее</button>
+            <div class="documents-sheet-zoom" role="group" aria-label="Масштаб листа">
+              <button id="documents-zoom-out" type="button" class="button secondary" aria-label="Уменьшить лист" title="Уменьшить лист" disabled>−</button>
+              <span id="documents-zoom-percent">100%</span>
+              <button id="documents-zoom" type="button" class="button secondary" aria-label="Увеличить лист" title="Увеличить лист" disabled>+</button>
+              <button id="documents-zoom-fit" type="button" class="button secondary" disabled>Вписать лист</button>
+            </div>
+            <button id="documents-print-sheet" type="button" class="button secondary">Печать листа</button>
+            <button id="documents-edit-dimensions" type="button" class="button secondary" aria-pressed="false" aria-controls="documents-dimension-editor" hidden>Править размеры</button>
+          </div>
+          <div id="documents-dimension-editor" class="documents-dimension-editor" hidden>
+            <div class="documents-dimension-controls">
+              <label id="documents-dimension-axis-field">Направление<select id="documents-dimension-axis"><option value="x">По горизонтали</option><option value="y">По вертикали</option><option value="linear">По двум точкам</option></select></label>
+              <label id="documents-dimension-snap-field">Привязка<select id="documents-dimension-snap">
+                <option value="all">Все точки</option><option value="corner">Углы</option>
+                <option value="panel-edge">Края панелей</option><option value="panel-center">Центры панелей</option>
+                <option value="hardware-edge">Края крепежа</option><option value="hardware-center">Центры крепежа</option>
+                <option value="hole-center">Центры отверстий</option><option value="none">Без привязки</option>
+              </select></label>
+              <button id="documents-dimension-add" type="button" class="button primary">Добавить размер</button>
+              <button id="documents-dimension-cancel" type="button" class="button secondary" hidden>Отменить построение</button>
+            </div>
+            <div class="documents-dimension-controls">
+              <button id="documents-dimension-hide" type="button" class="button secondary" disabled>Убрать выбранные</button>
+              <button id="documents-dimension-clear" type="button" class="button secondary" disabled>Снять выделение</button>
+              <button id="documents-dimension-restore" type="button" class="button secondary" hidden>Вернуть убранные размеры</button>
+            </div>
+            <details id="documents-dimension-list"><summary>Выбрать размеры из списка</summary><fieldset id="documents-dimension-pick" class="documents-dimension-list"></fieldset></details>
+            <p id="documents-dimension-edit-hint" role="status"></p>
+          </div>
+          <label id="documents-page-separate-field" class="documents-check" hidden><input id="documents-page-separate" type="checkbox"> Модель на весь лист, спецификация на следующем</label>
+          <div class="documents-paper" id="documents-paper"><div id="documents-sheet"></div></div>
+        </section>
+      </div>
     </section></div>
     <dialog id="documents-stamp" class="app-dialog documents-stamp" aria-labelledby="documents-stamp-heading">
       <div class="documents-stamp-heading"><h2 id="documents-stamp-heading">Рамка и штамп</h2><button id="documents-stamp-close" type="button" class="button primary">Готово</button></div>
@@ -344,6 +429,14 @@ export class ProjectDocuments{
     document.getElementById('viewport').append(dialog);this.dialog=dialog;this.$=id=>document.getElementById('documents-'+id);
     this.cuttingSession=new CuttingSession(this);
     this.packageSession=new DocumentPackageSession(this);
+    this.sheetSelection=new AssemblySheetSelection();
+    this.sheetViewport=new DocumentSheetViewport(id=>this.$(id),{onZoom:()=>this.assemblyEditor.refreshCursor()});
+    this.assemblyEditor=new AssemblyDimensionEditor(id=>this.$(id),{isBusy:()=>this.busy,onDraw:()=>this.sheetViewport.refresh(),onChange:()=>{
+      const workbookData=this.workbookData;
+      this.clearPDF();
+      this.workbookData=workbookData;
+      this.packageSession.clearDrawingOutputs?.();
+    }});
     this.cover=new DocumentCoverSettings(dialog,{
       report:()=>this.optionsReport,
       defaults:()=>({title:this.$('product').value.trim()||this.source?.title||'',company:this.$('company').value.trim()}),
@@ -354,12 +447,21 @@ export class ProjectDocuments{
     this.$('stamp-open').onclick=()=>this.$('stamp').showModal();
     this.$('stamp-close').onclick=()=>{if(this.validateQuantity({focus:true}))this.$('stamp').close();};
     this.separateSpecifications=new Set();
+    this.cncMountId=0;
+    this.cutMode='saw';
     this.cutTab='settings';
     this.modelPartsPage=0;
     this.cuttingPartFilter={material:'',sheet:''};
     this.glueSelection=new Set();
     this.edgeSelection=new Set();
     this.facadeSelection=new Map();
+    this.$('mode-cnc').setAttribute('aria-controls','documents-cnc-panel');
+    this.bindTabs('mode',CUT_MODES,mode=>this.selectCutMode(mode));
+    this.$('cnc-module').onchange=()=>{
+      this.$('module').value=this.$('cnc-module').value;
+      this.changeModule();
+      this.selectCutMode('cnc',true);
+    };
     this.bindTabs('tab',PACK_TABS,pack=>this.changePack(pack));
     this.bindTabs('cut-tab',CUT_TABS,tab=>{
       this.setCutTab(tab);this.dialog.scrollTop=0;
@@ -393,6 +495,10 @@ export class ProjectDocuments{
     this.$('cutting-glue-pick').onclick=()=>this.chooseGlueParts();
     this.$('cutting-edge-pick').onclick=()=>this.chooseEdgeParts();
     this.$('cutting-facade-pick').onclick=()=>this.chooseFacadeParts();
+    this.$('cutting-facade-groups').addEventListener('click',event=>{
+      const button=event.target.closest('[data-enable-facade-material]');
+      if(button)this.setCuttingMaterialIncluded(button.closest('form').dataset.facadeMaterial,true);
+    });
     this.$('cutting-facade-groups').addEventListener('submit',event=>{
       event.preventDefault();
       this.applyFacadeSettings(event.target);
@@ -404,30 +510,50 @@ export class ProjectDocuments{
     this.$('cutting-stock-open').onclick=()=>this.cuttingSession.openStock();
     this.grainGroups=[];this.grainIndex=0;
     this.bindGrainGroups();
-    const entries=document.createElement('div');entries.id='documents-pack-entries';entries.className='documents-pack-entries model-control';entries.hidden=true;
-    entries.innerHTML='<button id="documents-steps-open" class="button secondary" disabled>Комплект пошаговой сборки · PDF</button><button id="documents-parts-open" class="button secondary" disabled>Чертежи деталей · PDF</button><button id="documents-cutting-open" class="button secondary" disabled>Карты раскроя · PDF</button>';
-    document.getElementById('documents-open').after?.(entries);this.entries=entries;
-    this.$('steps-open').onclick=()=>this.open('steps');this.$('parts-open').onclick=()=>this.open('parts');this.$('cutting-open').onclick=()=>this.open('cutting');
+    this.entryControls=entryControls??documentEntryControls(document,pack=>this.open(pack),()=>this.showMaterialUsage());
     this.$('pack').onchange=()=>this.changePack(this.pack());
-    document.getElementById('documents-open').onclick=()=>this.open('procurement');this.$('close').onclick=()=>dialog.close();
+    this.$('close').onclick=()=>dialog.close();
     dialog.addEventListener('close',()=>{
       if(this.cuttingPickClosed){this.cuttingPickClosed();return;}
       if(dialog.open)return;
+      this.leaveCnc();
       if(this.$('stamp').open)this.$('stamp').close();
-      if(this.cover.dialog.open)this.cover.dialog.close();this.generation++;this.abort?.abort();this.cuttingSession.close();this.clearPDF();this.pages=[];this.files=[];this.$('sheet').replaceChildren();this.$('list').replaceChildren();this.busy=false;for(const id of PACK_ENTRIES)this.$(id).disabled=!this.source;
+      if(this.cover.dialog.open)this.cover.dialog.close();this.generation++;this.abort?.abort();this.cuttingSession.close();this.clearPDF();this.pages=[];this.files=[];this.clearSheetPreview();this.$('list').replaceChildren();this.busy=false;for(const id of PACK_ENTRIES)this.$(id).disabled=!this.source;
     });
-    this.$('build').onclick=()=>this.build({showWorkspace:true});this.$('pdf').onclick=()=>this.download();
+    this.$('cutting-editor-build').onclick=this.$('build').onclick=()=>this.build({showWorkspace:true});this.$('pdf').onclick=()=>this.download();
     this.$('file').onchange=()=>this.selectFile(Number(this.$('file').value));
     this.$('compact-parts').onchange=()=>{this.updateLayout();this.saveSettings();this.invalidate();};
-    this.$('edge-reserve').oninput=()=>{this.validateEdgeReserve();this.saveSettings();this.packageSession.invalidate(this.pack()==='procurement'?'cutting':'procurement');this.invalidate();};
-    this.$('edge-reserve').onchange=()=>{if(this.pack()==='procurement')this.packageSession.refreshRegister?.();};
+    for(const field of ['edge-reserve','cutting-edge-overhang']){
+      this.$(field).oninput=()=>{
+        this.validateEdgePurchase(field);this.saveSettings();
+        if(this.pack()!=='procurement')this.packageSession.invalidate('procurement');
+        this.invalidate({keepCutting:true});
+      };
+      this.$(field).onchange=()=>{if(this.pack()==='procurement'&&this.validateEdgePurchase(field))this.packageSession.refreshRegister?.();};
+    }
     this.$('page').onchange=()=>this.select(Number(this.$('page').value));
     this.$('list').onclick=e=>{const i=e.target.closest('[data-page]')?.dataset.page;if(i!==undefined)this.select(Number(i));};
+    this.$('list').onchange=event=>{
+      const index=event.target.dataset.sheetInclude;
+      if(index!==undefined)this.changeSheetSelection(Number(index),event.target.checked);
+    };
+    this.$('sheet-all').onchange=event=>this.changeSheetSelection(null,event.target.checked);
+    this.$('sheet-list-toggle').onclick=event=>{
+      const button=event.currentTarget;
+      button.setAttribute('aria-expanded',String(button.getAttribute('aria-expanded')!=='true'));
+    };
     this.$('prev').onclick=()=>this.select(this.index-1);this.$('next').onclick=()=>this.select(this.index+1);
-    this.$('zoom').onclick=()=>{this.zoomed=!this.zoomed;this.$('paper').classList.toggle('is-zoomed',this.zoomed);this.$('zoom').setAttribute('aria-pressed',String(this.zoomed));this.$('zoom').textContent=this.zoomed?'Вписать лист':'Увеличить лист';};
-    this.$('module').onchange=()=>{this.lastModule=this.$('module').value;this.dimensionModeNotice='';this.updateRoomsAvailability();this.updateDimensionAvailability();this.updateAdditionalAvailability();this.renderAssemblyModules();this.renderCuttingMaterials();this.saveSettings();this.invalidate({allPackages:true});this.packageSession.activate(this.pack());};
-    for(const id of ['assembly-font-size','assembly-orientation'])this.$(id).onchange=()=>{this.saveSettings();this.invalidate();};
-    this.$('assembly-views').onchange=event=>{
+    this.$('print-sheet').onclick=()=>this.printSheet();
+    this.$('module').onchange=()=>this.changeModule();
+    for(const id of ['assembly-font-size','assembly-orientation'])this.$(id).onchange=()=>{this.saveSettings();this.invalidateAssemblyOptions();};
+    const changeAssemblyPresentation=()=>{
+      this.updateLayout();
+      this.saveSettings();
+      this.invalidateAssemblyOptions();
+    };
+    this.$('assembly-axonometric-only').onchange=changeAssemblyPresentation;
+    this.$('assembly-specifications').onchange=changeAssemblyPresentation;
+    this.$('assembly-view-choices').onchange=event=>{
       const notice=this.$('assembly-views-notice');
       if(!this.selectedAssemblyViews().length){
         event.target.checked=true;
@@ -435,8 +561,14 @@ export class ProjectDocuments{
         return;
       }
       notice.textContent='';
+      if(REFERENCE_ASSEMBLY_PACKS.includes(this.pack())){
+        this.classicViews=this.selectedAssemblyViews();
+        if(this.pack()!=='assembly-classic')this.packageSession.invalidate('assembly-classic');
+      }else{
+        this.standardViews=this.selectedAssemblyViews();
+        if(this.pack()!=='assembly')this.packageSession.invalidate('assembly');
+      }
       this.saveSettings();
-      if(this.pack()!=='assembly')this.packageSession.invalidate('assembly');
       this.invalidate({keepCutting:true});
     };
     this.$('assembly-module').onchange=()=>this.syncAssemblyModule();
@@ -447,11 +579,18 @@ export class ProjectDocuments{
       this.setAssemblySplit(page.moduleNumbers,event.target.checked);
       void this.build({moduleSheet:page.moduleNumber});
     };
-    this.$('exploded').onchange=()=>{this.saveSettings();this.invalidate();};
+    this.$('exploded').onchange=()=>{this.saveSettings();this.invalidateAssemblyOptions();};
     this.$('frame-facades').onchange=()=>{this.saveSettings();this.invalidate();};
-    this.$('cutting-plans').onchange=()=>{this.updateCuttingVisibility();if(this.$('cutting-plans').checked)this.$('cutting').open=true;this.saveSettings();this.invalidate();};
     for(const id of CUTTING_FIELDS)this.$(id).oninput=()=>{this.updateCuttingOptions();if(this.cuttingValidationVisible)this.validateCutting();this.saveSettings();this.invalidateCuttingSettings();};
-    for(const id of CUTTING_CHECKS)this.$(id).onchange=()=>{this.updateCuttingOptions();if(this.cuttingValidationVisible)this.validateCutting();this.saveSettings();this.invalidateCuttingSettings();};
+    for(const id of CUTTING_CHECKS)this.$(id).onchange=()=>{
+      this.updateCuttingOptions();
+      if(id==='cutting-model-edges'){
+        this.syncCuttingMaterialControls();
+        if(this.cutMode==='cnc'||this.cutTab==='facades')this.renderFacadeParts();
+      }
+      if(this.cuttingValidationVisible)this.validateCutting();
+      this.saveSettings();this.invalidateCuttingSettings();
+    };
     for(const id of CUTTING_LAYOUT_FIELDS)this.$(id).onchange=()=>{this.updateCuttingDirection();this.updatePrintControls();this.saveSettings();this.invalidate();};
     for(const id of CUTTING_LABEL_INPUTS)this.$(id).onchange=()=>{
       this.updatePrintControls();this.validateLabelFormat();this.saveSettings();this.invalidate({keepCutting:true});
@@ -480,18 +619,23 @@ export class ProjectDocuments{
     };
     this.$('cutting-part-list').addEventListener('change',event=>this.changeCuttingPart(event.target));
     this.$('cutting-part-list').addEventListener('input',event=>{if(event.target.dataset.field==='jointingAllowance')this.changeCuttingPart(event.target);});
-    this.$('layout').onchange=()=>{this.updateLayout();this.saveSettings();this.invalidate({allPackages:true,keepCutting:true});};
-    this.$('dimension-mode').onchange=()=>{this.dimensionModeNotice='';this.updateDimensionAvailability();this.saveSettings();this.invalidate();};
+    this.$('layout').onchange=()=>{
+      const framed=this.$('layout').value==='technical';
+      if(this.pack()==='assembly-classic')this.classicIncludeStamp=framed;
+      else this.standardIncludeStamp=framed;
+      this.updateLayout();this.saveSettings();this.invalidate({allPackages:true,keepCutting:true});
+    };
+    this.$('dimension-mode').onchange=()=>{this.dimensionModeNotice='';this.updateDimensionAvailability();this.saveSettings();this.invalidateAssemblyOptions();};
     this.$('line-color').onchange=()=>{this.updateLineStyle();this.saveSettings();this.invalidate();};
     this.$('part-dimensions').onchange=()=>{this.saveSettings();this.invalidate();};
-    this.$('include-rooms').onchange=()=>{this.saveSettings();this.invalidate();};
+    this.$('include-rooms').onchange=()=>{this.saveSettings();this.invalidateAssemblyOptions();};
     this.templates=[];
     this.$('template-select').onchange=()=>{this.$('template-name').value=this.selectedTemplate()?.name||'';};
     this.$('template-save').onclick=()=>this.saveTemplate();
     this.$('template-apply').onclick=()=>this.applyTemplate();
     this.$('template-delete').onclick=()=>this.deleteTemplate();
     for(const id of STAMP_FIELDS)this.$(id).oninput=()=>{
-      if(id==='quantity')this.validateQuantity();
+      if(id==='quantity'){this.validateQuantity();this.cncCleanup?.invalidate?.();}
       this.saveSettings();
       this.invalidate({allPackages:true,keepCutting:id!=='quantity'});
     };
@@ -515,20 +659,111 @@ export class ProjectDocuments{
       button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;button.disabled=!!this.busy;
     }
   }
+  changeModule(){
+    if(this.$('module').value==='whole-product'&&this.source?.blockNode){
+      this.openSource(this.modelSource,this.pack());
+      if(this.$('module').value==='all')return;
+      this.$('module').value='all';
+    }
+    this.lastModule=this.$('module').value;
+    this.dimensionModeNotice='';
+    this.updateRoomsAvailability();this.updateDimensionAvailability();this.updateAdditionalAvailability();
+    this.renderAssemblyModules();this.renderCuttingMaterials();this.saveSettings();
+    this.invalidate({allPackages:true});this.packageSession.activate(this.pack());
+  }
   changePack(pack){
     if(this.visiblePack===pack)return;
-    this.$('pack').value=pack;this.visiblePack=pack;this.updateLayout();this.updateAdditionalAvailability();this.saveSettings();
-    this.invalidate({keepPackages:true,keepCutting:true});this.packageSession.activate(pack);
+    this.leaveCnc();this.$('pack').value=pack;this.visiblePack=pack;this.showAssemblyViews(pack);this.updateLayout();this.updateAdditionalAvailability();this.saveSettings();
+    this.invalidate({keepPackages:true,keepCutting:true});this.packageSession.activate(pack);if(this.cuttingRequested())this.cuttingSession.open();
     this.dialog.scrollTop=0;
+  }
+  leaveCnc(){
+    ++this.cncMountId;
+    if(this.cutMode==='cnc'){
+      for(const tab of CNC_SHARED_TABS){
+        const target=this.$('cnc-'+tab),panel=this.$('cut-panel-'+tab);
+        if(panel.parentNode===target)this.$('cutting').append(panel);
+        target.open=false;
+      }
+      const shared=this.$('cnc-edges').querySelector('.documents-cutting-parts');
+      if(shared)this.$('cut-panel-edges').append(shared);
+      this.$('cnc-edges').open=false;
+      const facades=this.$('cnc-facade-settings');
+      if(facades.childElementCount)this.$('cut-panel-facades').append(...facades.children);
+      this.$('cnc-facades').open=false;
+    }
+    this.cncCleanup?.();
+    this.cncCleanup=null;
+    this.cutMode='saw';
+  }
+  updateWorkspaceNav(){
+    const cutting=this.cuttingRequested(),cnc=cutting&&this.cutMode==='cnc';
+    this.$('tabbar').hidden=cutting;
+    this.$('cut-modes').hidden=!cutting;
+    this.updateTabs('mode',CUT_MODES,this.cutMode);
+    this.$('active-panel').hidden=cnc;
+    this.$('cnc-panel').hidden=!cnc;
+    this.$('cut-tabs').hidden=!cutting||cnc;
+    this.$('cover').hidden=cutting;
+    if(cutting)this.$('active-panel').setAttribute('aria-labelledby','documents-mode-saw');
+  }
+  async selectCutMode(mode,refresh=false){
+    if(mode===this.cutMode&&!refresh)return;
+    this.leaveCnc();
+    this.cutMode=mode;
+    this.updateWorkspaceNav();
+    if(mode!=='cnc')return;
+    const id=this.cncMountId,container=this.$('cnc-workspace');
+    const current=()=>this.dialog.open&&this.cutMode==='cnc'&&this.cncMountId===id;
+    const sourceModule=this.$('module'),selector=this.$('cnc-module');
+    selector.replaceChildren(...Array.from(sourceModule.options,option=>new Option(option.text,option.value)));
+    selector.value=sourceModule.value;
+    container.textContent=documentLabel('Загружаем редактор ЧПУ…');
+    try{
+      const {mountCncWorkspace}=await import('./cnc-workspace.js');
+      if(!current())return;
+      container.replaceChildren();
+      for(const tab of CNC_SHARED_TABS){
+        const panel=this.$('cut-panel-'+tab);
+        this.$('cnc-'+tab).append(panel);panel.hidden=false;
+      }
+      this.$('cnc-materials').open=true;
+      this.$('cnc-edges').append(this.$('cut-panel-edges').firstElementChild);
+      this.$('cnc-facade-settings').append(...this.$('cut-panel-facades').children);
+      this.renderFacadeParts();
+      this.cncCleanup=mountCncWorkspace(container,{
+        report:this.optionsReport,source:this.source,model:this.context?.model,module:this.selectedModule(),
+        viewerId:this.context?.viewerId,
+        productionQr:this.context?.productionQr,
+        getSourceSha256:this.modelSource?.getSourceSha256,
+        options:{...this.settings(),module:sourceModule.value},
+        sharedMaterials:true,
+        getCutting:()=>({...this.cuttingDefaults(),parts:Object.fromEntries(this.partSettings),materials:Object.fromEntries(this.sheetSettings)}),
+        getPrintSettings:()=>this.settings().cutting,
+        getStamp:()=>Object.fromEntries(STAMP_FIELDS.map(id=>[id,id==='quantity'?Number(this.$(id).value):this.$(id).value.trim()])),
+        saveLabelSettings:settings=>{
+          for(const [field,value] of Object.entries(settings))this.$('cutting-label-'+field).value=value;
+          this.updatePrintControls();this.saveSettings();
+        },
+        onPartSettings:part=>this.openCuttingPartSettings(part),
+        getFacades:()=>new Set(this.facadeGroups().flatMap(group=>group.parts)),
+        openFacadePicker:this.pickInScene?()=>this.chooseFacadeParts():null,
+      });
+    }catch(error){
+      if(current())container.textContent=documentLabel('Не удалось открыть редактор ЧПУ.')+' '+error.message;
+    }
   }
   setCutTab(tab){
     if(!Object.hasOwn(CUT_TABS,tab))return;
     this.cutTab=tab;this.updateTabs('cut-tab',CUT_TABS,tab);
-    for(const id of Object.keys(CUT_TABS))this.$('cut-panel-'+id).hidden=id!==tab;
+    for(const id of Object.keys(CUT_TABS)){
+      const panel=this.$('cut-panel-'+id);
+      panel.hidden=id!==tab&&!(this.cutMode==='cnc'&&CNC_SHARED_TABS.includes(id));
+    }
     const cutting=this.pack()==='cutting',hasPlan=!!this.cuttingSession.plan&&!this.cuttingSession.invalid;
     this.$('output').hidden=cutting&&tab!=='print';
-    if(cutting)this.$('edge-reserve-field').hidden=tab!=='edges';
     this.$('cutting-editor-empty').hidden=hasPlan;
+    this.$('cutting-editor-build').disabled=!!this.busy||this.$('build').disabled;
     this.dialog.classList.toggle('documents-map-editing',cutting&&tab==='editor'&&hasPlan);
     if(tab==='parts')this.renderModelParts();
     if(tab==='edges')this.renderCuttingPartFilters();
@@ -540,7 +775,7 @@ export class ProjectDocuments{
     if(!material){filter.material='';filter.sheet='';}
     const session=this.cuttingSession;
     const plan=session.module===this.$('module').value?session.plan:null;
-    const group=material&&plan?.groups.find(entry=>entry.key===material.key);
+    const group=material&&(this.cutMode==='cnc'?this.cncCleanup?.materialSheets?.(material.key):plan?.groups.find(entry=>entry.key===material.key));
     const sheets=group?.sheets.filter(sheet=>sheet.placements.length)??[];
     const sheet=sheets.find(entry=>String(entry.number)===filter.sheet);
     if(!sheet)filter.sheet='';
@@ -610,9 +845,10 @@ export class ProjectDocuments{
     this.$('cutting-part-search').value='';
     this.cutPartPage=Math.floor(index/CUTTING_PARTS_PER_PAGE);
     this.$('cutting-parts').open=true;
-    this.setCutTab('edges');
+    if(this.cutMode==='cnc')this.$('cnc-edges').open=true;else this.setCutTab('edges');
     this.renderCuttingParts();
-    const control=this.$('cutting-part-'+rows[index].index+'-subtractEdges');
+    const field=this.$('cutting-model-edges').checked?'respectGrain':'subtractEdges';
+    const control=this.$('cutting-part-'+rows[index].index+'-'+field);
     control?.scrollIntoView?.({block:'center'});
     control?.focus();
   }
@@ -675,7 +911,7 @@ export class ProjectDocuments{
     this.renderCuttingParts();
   }
   async chooseFacadeParts(){
-    const parts=this.cuttingParts().filter(part=>part.node);
+    const parts=this.cutMaterials.flatMap(material=>material.parts).filter(part=>part.node);
     const signatures=new Map(parts.map(part=>[cuttingPartKey(part),cuttingPartSignature(part)]));
     const keys=await this.chooseCuttingParts('cutting-facade-pick',{
       title:'Фасады для раскроя',parts:parts.map(cuttingSelectionEntry),
@@ -686,12 +922,13 @@ export class ProjectDocuments{
     for(const key of keys)this.facadeSelection.set(key,signatures.get(key));
     this.$('cutting-facade-groups').replaceChildren();
     this.cuttingSession.updateFacadeSelection?.(Object.fromEntries(this.facadeSelection));
+    this.cncCleanup?.facadesChanged?.();
     this.saveSettings();
     this.renderFacadeParts();
   }
   facadeGroups(){
     if(!this.facadeSelection.size)return [];
-    return this.includedCuttingMaterials().flatMap(material=>{
+    return this.cutMaterials.flatMap(material=>{
       const parts=material.parts.filter(part=>{
         const signature=this.facadeSelection.get(cuttingPartKey(part));
         return signature!==undefined&&signature===cuttingPartSignature(part);
@@ -708,7 +945,7 @@ export class ProjectDocuments{
       form.dataset.facadeMaterial,Object.fromEntries([...form.elements].filter(input=>input.name).map(input=>[input.name,input.value])),
     ]));
     const count=groups.reduce((sum,group)=>sum+group.parts.length,0);
-    this.$('cutting-facade-pick').disabled=this.busy||!this.pickInScene||!this.cuttingParts().some(part=>part.node);
+    this.$('cutting-facade-pick').disabled=this.busy||!this.pickInScene||!this.cutMaterials.some(material=>material.parts.some(part=>part.node));
     this.$('cutting-facade-selection').textContent=count?`Выбрано деталей: ${count} · материалов: ${groups.length}`:'Фасады не выбраны.';
     const settings=Object.fromEntries(this.partSettings),defaults=this.cuttingDefaults();
     const disabled=this.busy?' disabled':'';
@@ -718,24 +955,29 @@ export class ProjectDocuments{
       const thicknesses=[...new Set(group.parts.flatMap(part=>(part.drawing?.butts||[]).map(edge=>edge.thickness))
         .filter(value=>Number.isFinite(value)&&value>0))].sort((a,b)=>a-b);
       const select=(field,label,on,off,inherit,lock=false)=>{
-        const values=new Set(effective.filter((_,i)=>!lock||!locked.has(cuttingPartKey(group.parts[i]))).map(row=>row[field]));
-        const keep=values.size===1?`Не менять · ${values.has(true)?on:off}`:values.size?'Не менять · настройки разные':'Задано группами';
+        const values=new Set(effective.filter((_,i)=>!lock||!locked.has(cuttingPartKey(group.parts[i]))).map(row=>
+          field==='jointing'&&row.modelJointing||field==='subtractEdges'&&row.modelSubtractEdges?'model':row[field]));
+        const keep=values.size===1?`Не менять · ${values.has('model')?'по торцам из БАЗИС':values.has(true)?on:off}`:values.size?'Не менять · настройки разные':'Задано группами';
         const choices=[['keep',keep],['on',on],['off',off],['inherit',inherit]];
-        return `<label class="documents-field">${label}<select name="${field}"${lock&&lockedCount===group.parts.length?' disabled':disabled}>${choices.map(([value,text])=>`<option value="${value}"${draft[field]===value?' selected':''}>${text}</option>`).join('')}</select></label>`;
+        const lockedField=lock&&lockedCount===group.parts.length;
+        return `<label class="documents-field">${label}<select name="${field}"${lockedField?' disabled':disabled}>${choices.map(([value,text])=>`<option value="${value}"${draft[field]===value?' selected':''}>${text}</option>`).join('')}</select></label>`;
       };
-      const allowances=new Set(effective.filter(row=>row.jointing).map(row=>row.jointingAllowance));
-      const current=[...allowances][0],placeholder=allowances.size===1&&Number.isFinite(current)?`Не менять · ${mm(current)}`:allowances.size>1?'Не менять · припуски разные':'Не менять';
+      const modelAllowances=effective.some(row=>row.modelJointing);
+      const allowances=new Set(effective.filter(row=>row.jointing&&!row.modelJointing).map(row=>row.jointingAllowance));
+      const current=[...allowances][0],placeholder=modelAllowances?'Не менять':allowances.size===1&&Number.isFinite(current)?`Не менять · ${mm(current)}`:allowances.size>1?'Не менять · припуски разные':'Не менять';
       const allowance=Number.isFinite(Number(draft.jointingAllowance))?draft.jointingAllowance:'';
       return `<form data-facade-material="${escapeText(group.key)}">
         <fieldset class="documents-cutting-part">
           <legend>${escapeText(group.material)} · ${mm(group.thickness)} мм</legend>
+          ${this.cuttingMaterialIncluded(group)?'':`<p class="documents-option-note">Материал выключен. При включении в раскрой войдут все его детали в выбранном составе.</p>
+          <button type="button" class="button secondary" data-enable-facade-material${disabled}>Включить материал в раскрой</button>`}
           <details class="documents-facade-members"${folded.has(group.key)?'':' open'}><summary>Выбранные детали · ${group.parts.length}</summary>
             <ul>${group.parts.map(part=>`<li class="documents-cutting-picked">${escapeText(cuttingSelectionLabel(part))}${part.module?.name?' · '+escapeText(part.module.name):''}</li>`).join('')}</ul>
           </details>
           <p class="documents-option-note">${thicknesses.length?`Кромка в модели, мм: ${thicknesses.map(mm).join(', ')}`:'В модели нет кромки с заданной толщиной.'}</p>
           <div class="documents-cutting-part-fields">
-            ${select('subtractEdges','Подрезка на кромку','Вычитать толщину','Оставить размер','По настройкам материала')}
-            ${select('jointing','Прифуговка','Добавлять припуск','Без прифуговки','По общим настройкам')}
+            ${select('subtractEdges','Подрезка на кромку','Вычитать толщину','Не вычитать',defaults.edgeSettingsMode==='model'?'По торцам из БАЗИС':'По настройкам материала')}
+            ${select('jointing','Прифуговка','Добавлять припуск','Без прифуговки',defaults.edgeSettingsMode==='model'?'По торцам из БАЗИС':'По общим настройкам')}
             ${select('respectGrain','Текстура','Учитывать направление','Разрешить поворот','По настройкам материала',true)}
             <label class="documents-field">Припуск на кромимую сторону, мм<input name="jointingAllowance" type="number" min="0" max="100" step="any" inputmode="decimal" value="${escapeText(allowance??'')}" placeholder="${escapeText(placeholder)}" aria-describedby="documents-facade-result-${index}"${disabled}></label>
           </div>
@@ -750,7 +992,7 @@ export class ProjectDocuments{
     const group=this.facadeGroups().find(group=>group.key===form.dataset.facadeMaterial);
     if(this.busy||!group)return;
     const result=form.querySelector('[data-facade-result]'),report=(node,message,error)=>{node.textContent=message;node.hidden=false;node.classList.toggle('form-error',error);};
-    const {elements}=form,allowance=numericValue(elements.jointingAllowance);
+    const {elements}=form,allowance=elements.jointingAllowance.disabled?null:numericValue(elements.jointingAllowance);
     if(allowance!==null&&!(Number.isFinite(allowance)&&allowance>0&&allowance<=100)){
       report(result,'Укажите припуск больше 0 и не более 100 мм.',true);elements.jointingAllowance.focus();return;
     }
@@ -763,10 +1005,23 @@ export class ProjectDocuments{
       const saved={...(this.cuttingPartOverride(part)||{}),signature:cuttingPartSignature(part)};
       for(const [field,value] of changes){
         if(field==='respectGrain'&&locked.has(cuttingPartKey(part)))continue;
-        if(value==='inherit')delete saved[field];else saved[field]=value==='on';
+        const modelField=FACADE_MODEL_FIELDS[field];
+        if(value==='inherit'){
+          delete saved[field];
+          if(modelField)delete saved[modelField];
+        }else{
+          saved[field]=value==='on';
+          if(modelField&&defaults.edgeSettingsMode==='model')saved[modelField]=false;
+        }
         if(field==='jointing'&&value==='inherit')delete saved.jointingAllowance;
       }
-      if(allowance!==null)saved.jointingAllowance=allowance;
+      if(allowance!==null&&elements.jointing.value!=='inherit'){
+        if(defaults.edgeSettingsMode==='model'&&elements.jointing.value==='keep'&&saved.modelJointing!==false){
+          saved.jointing=true;
+          saved.modelJointing=false;
+        }
+        saved.jointingAllowance=allowance;
+      }
       if(changeSize){
         const effective=cuttingPartSettings(part,defaults,{[cuttingPartKey(part)]:saved},this.sheetSettings);
         const {error}=documentBlankSize(part,effective);
@@ -889,12 +1144,13 @@ export class ProjectDocuments{
     return !first;
   }
   invalidateCuttingSettings(){
+    this.cncCleanup?.invalidate?.();
     for(const pack of ['cutting','procurement'])if(pack!==this.pack())this.packageSession.invalidate(pack);
     this.invalidate();
   }
   invalidate({keepCutting=false,keepPackages=false,allPackages=false}={}){
     if(!keepPackages)this.packageSession.invalidate(allPackages?undefined:this.pack());
-    this.clearPDF();this.pages=[];this.files=[];this.$('file-field').hidden=true;this.$('body').hidden=true;this.$('pdf').disabled=true;this.$('error').hidden=true;
+    this.clearPDF();this.pages=[];this.files=[];this.clearSheetPreview();this.$('file-field').hidden=true;this.$('body').hidden=true;this.$('pdf').disabled=true;this.$('error').hidden=true;
     this.$('status').textContent=keepPackages?'':'Настройки изменены. Сформируйте документы заново.';
     if(keepCutting||!allPackages&&!this.cuttingRequested())this.cuttingSession.render();else this.cuttingSession.invalidate();
     this.setCutTab(this.cutTab);
@@ -902,7 +1158,31 @@ export class ProjectDocuments{
   pack(){return Object.hasOwn(PACKS,this.$('pack').value)?this.$('pack').value:'general';}
   coverSettings(){return this.cover.settings();}
 
+  invalidateAssemblyOptions(){
+    for(const pack of ['assembly','assembly-classic'])if(pack!==this.pack())this.packageSession.invalidate(pack);
+    this.invalidate({keepCutting:true});
+  }
   selectedAssemblyViews(){return ASSEMBLY_VIEWS.filter(view=>this.$('assembly-view-'+view).checked);}
+  selectedAssemblySpecificationSections(){
+    return ASSEMBLY_SPECIFICATION_FIELDS.filter(kind=>this.$('assembly-section-'+kind).checked);
+  }
+  syncAssemblyPresentation(pack){
+    const classic=REFERENCE_ASSEMBLY_PACKS.includes(pack),onlyIso=classic&&this.$('assembly-axonometric-only').checked;
+    this.$('assembly-axonometric-field').hidden=!classic;
+    this.$('assembly-specifications').hidden=!classic;
+    this.$('assembly-view-choices').hidden=onlyIso;
+    this.$('assembly-views-notice').hidden=onlyIso;
+    for(const view of ASSEMBLY_VIEWS)this.$('assembly-view-'+view).disabled=!!this.busy||onlyIso||(classic&&view==='front');
+    this.$('assembly-specifications-separate').disabled=!!this.busy||!this.selectedAssemblySpecificationSections().length;
+  }
+  showAssemblyViews(pack){
+    const reference=REFERENCE_ASSEMBLY_PACKS.includes(pack);
+    this.$('layout').value=(pack==='assembly-classic'?this.classicIncludeStamp:this.standardIncludeStamp)?'technical':'standard';
+    const views=reference?(this.classicViews??['front','right','top']):(this.standardViews??['front']);
+    for(const view of ASSEMBLY_VIEWS)this.$('assembly-view-'+view).checked=views.includes(view)||(reference&&view==='front');
+    this.syncAssemblyPresentation(pack);
+    this.$('assembly-views-notice').textContent='';
+  }
   renderAssemblyModules(){
     const select=this.$('assembly-module'),module=this.$('module').value,selected=select.value;
     const modules=(this.optionsReport?.modules??[]).filter(item=>!isGolaModule(item)&&!item.bounds.isEmpty()&&(module==='all'||module===item.number));
@@ -915,7 +1195,7 @@ export class ProjectDocuments{
       return new Option(label+(group.quantity>1?` · ${group.quantity} одинаковых`:''),number);
     }));
     if(this.assemblyGroups.some(group=>group.representative.number===selected))select.value=selected;
-    this.$('assembly-module-options').hidden=!this.assemblyGroups.length;
+    this.$('assembly-module-options').hidden=!this.assemblyGroups.length||REFERENCE_ASSEMBLY_PACKS.includes(this.pack());
     this.syncAssemblyModule();
   }
 
@@ -933,30 +1213,35 @@ export class ProjectDocuments{
     for(const number of numbers){if(checked)this.separateSpecifications.add(number);else this.separateSpecifications.delete(number);}
     this.syncAssemblyModule();
     this.saveSettings();
-    this.invalidate();
+    this.invalidateAssemblyOptions();
   }
 
   settings({persisted=false}={}){
     this.updateDimensionAvailability();
     const pack=this.pack(),wholeModel=this.$('module').value==='all';
+    const layout=persisted&&pack==='assembly-classic'?(this.standardIncludeStamp?'technical':'standard'):this.$('layout').value;
     return {
-      pack,layout:this.$('layout').value,includeStamp:this.$('layout').value==='technical',
+      pack,layout,includeStamp:layout==='technical',
       exploded:this.$('exploded').checked,...(persisted?{explodedExplicit:true}:{}),compactParts:this.$('compact-parts').checked,
       edgeReservePercent:numericValue(this.$('edge-reserve')),
-      includeRooms:(persisted||['production','general','assembly'].includes(pack)&&wholeModel)&&this.$('include-rooms').checked,
+      includeRooms:(persisted||ASSEMBLY_PACKS.includes(pack)&&wholeModel)&&this.$('include-rooms').checked,
       dimensionMode:this.$('dimension-mode').value,
       ...(persisted?{cover:this.cover.saved}:{}),
       drawingStyle:normalizeDocumentLineStyle({hiddenLineColor:this.$('line-color').value}),
       assemblyDrawing:{
         orientation:this.$('assembly-orientation').value||null,
         fontSize:Number(this.$('assembly-font-size').value)||null,
-        views:this.selectedAssemblyViews(),
+        views:persisted&&REFERENCE_ASSEMBLY_PACKS.includes(pack)?this.standardViews:this.selectedAssemblyViews(),
+        ...(persisted?{classicViews:REFERENCE_ASSEMBLY_PACKS.includes(pack)?this.selectedAssemblyViews():this.classicViews,classicIncludeStamp:this.classicIncludeStamp}:{}),
         separateSpecifications:[...this.separateSpecifications],
+        classicAxonometricOnly:this.$('assembly-axonometric-only').checked,
+        classicSeparateSpecifications:this.$('assembly-specifications-separate').checked,
+        classicSpecificationSections:this.selectedAssemblySpecificationSections(),
       },
       partDimensions:this.$('compact-parts').checked||this.$('part-dimensions').checked,
       partDrawing:{axes:this.$('part-axes').value,density:this.$('part-density').value,fontScale:Number(this.$('part-font-scale').value),holeTable:this.$('part-hole-table').checked,showCutoutDimensions:this.$('part-cutout-dimensions').checked,includeLengthPDF:this.$('part-length-pdf').checked,onlyMachined:this.$('part-only-machined').checked,mergeIdentical:this.$('part-merge-identical').checked},
       includeFrameFacades:(persisted||pack==='general')&&this.$('frame-facades').checked,
-      includeCuttingPlans:persisted?this.$('cutting-plans').checked:this.cuttingRequested(),
+      includeCuttingPlans:this.cuttingRequested(),
       cutting:{
         direction:this.$('cutting-direction').value,stripOrder:this.$('cutting-strip-order').value,partOrder:this.$('cutting-part-order').value,
         optimization:CUTTING_PRIORITIES.includes(this.$('cutting-optimization').value)?this.$('cutting-optimization').value:'balanced',
@@ -965,8 +1250,7 @@ export class ProjectDocuments{
         minRemnantLength:numericValue(this.$('cutting-min-remnant-length')),minRemnantWidth:numericValue(this.$('cutting-min-remnant-width')),
         edgeOverhang:numericValue(this.$('cutting-edge-overhang')),
         minStripWidth:numericValue(this.$('cutting-min-strip-width')),maxCutLength:numericValue(this.$('cutting-max-cut-length')),
-        subtractEdges:this.$('cutting-subtract-edges').checked,jointing:this.$('cutting-jointing').checked,
-        jointingAllowance:numericValue(this.$('cutting-jointing-allowance')),
+        ...this.cuttingDefaults(),
         parts:Object.fromEntries(this.partSettings),materials:Object.fromEntries(this.sheetSettings),
         ...(persisted&&this.facadeSelection.size?{facadeSelection:Object.fromEntries(this.facadeSelection)}:{}),
         grainGroups:this.grainGroups.filter(group=>persisted||this.grainGroupState(group).active).map(group=>({...group,partKeys:[...group.partKeys]})),
@@ -979,11 +1263,20 @@ export class ProjectDocuments{
       stamp:Object.fromEntries(STAMP_FIELDS.map(id=>[id,id==='quantity'?Number(this.$(id).value):this.$(id).value.trim()])),
     };
   }
-  cuttingRequested(){return ['cutting','cutting-specification'].includes(this.pack())||FULL_PACKS.includes(this.pack())&&this.cutMaterials.length>0;}
+  cuttingRequested(){return ['cutting','cutting-specification'].includes(this.pack());}
   settingsKey(source=this.source){
     const model=this.context?.model;
     if(!model?.id)return null;
     return STAMP_STORAGE+model.id+(source?.blockKey?':r'+model.revision+':block:'+source.blockKey:'');
+  }
+  assemblyEditKey(){
+    const model=this.context?.model;
+    return model?.id?'mebelview.assembly-dimensions:'+JSON.stringify([this.context.viewerId??null,model.id,model.revision]):this.modelSource?.root;
+  }
+  assemblySheetSelectionKey(){
+    const scope=this.assemblyEditKey();
+    if(typeof scope!=='string')return this.source?.root;
+    return scope+':sheet-selection:'+JSON.stringify(this.source?.blockKey??null);
   }
   savedSettings(source){
     let settings=this.localSettings.get(source.blockNode??source.root);
@@ -1003,14 +1296,19 @@ export class ProjectDocuments{
     const assembly=settings?.assemblyDrawing;
     this.$('assembly-orientation').value=ASSEMBLY_ORIENTATIONS.includes(assembly?.orientation)?assembly.orientation:'';
     this.$('assembly-font-size').value=ASSEMBLY_FONT_SIZES.includes(assembly?.fontSize)?assembly.fontSize:'';
-    const views=normalizeAssemblyViews(assembly?.views);
-    for(const view of ASSEMBLY_VIEWS)this.$('assembly-view-'+view).checked=views.includes(view);
-    this.$('assembly-views-notice').textContent='';
+    this.standardViews=normalizeAssemblyViews(assembly?.views);
+    this.classicViews=normalizeAssemblyViews(assembly?.classicViews??['front','right','top']);
+    this.standardIncludeStamp=settings?.includeStamp??(settings?.layout==='technical');
+    this.classicIncludeStamp=assembly?.classicIncludeStamp??true;
+    this.$('assembly-axonometric-only').checked=assembly?.classicAxonometricOnly===true;
+    this.$('assembly-specifications-separate').checked=assembly?.classicSeparateSpecifications===true;
+    const sections=normalizeAssemblySpecificationSections(assembly?.classicSpecificationSections);
+    for(const kind of ASSEMBLY_SPECIFICATION_FIELDS)this.$('assembly-section-'+kind).checked=sections.includes(kind);
+    this.showAssemblyViews(settings?.pack);
     this.separateSpecifications=new Set(Array.isArray(assembly?.separateSpecifications)?assembly.separateSpecifications.filter(number=>typeof number==='string'):[]);
     this.renderAssemblyModules();
     this.$('exploded').checked=settings?.explodedExplicit===true&&settings.exploded===true;
     this.$('pack').value=Object.hasOwn(PACKS,settings?.pack)?settings.pack:'general';
-    this.$('layout').value=(typeof settings?.includeStamp==='boolean'?settings.includeStamp:settings?.layout==='technical')?'technical':'standard';
     this.$('line-color').value=normalizeDocumentLineStyle(settings?.drawingStyle).hiddenLineColor;this.updateLineStyle();
     this.$('part-dimensions').checked=settings?.partDimensions!==false;
     this.$('compact-parts').checked=settings?.compactParts!==false;
@@ -1022,10 +1320,10 @@ export class ProjectDocuments{
     this.$('part-length-pdf').checked=settings?.partDrawing?.includeLengthPDF!==false;
     this.$('part-only-machined').checked=settings?.partDrawing?.onlyMachined===true;
     this.$('part-merge-identical').checked=settings?.partDrawing?.mergeIdentical!==false;
-    this.$('edge-reserve').value=Number.isFinite(settings?.edgeReservePercent)&&settings.edgeReservePercent>=0&&settings.edgeReservePercent<=1000?settings.edgeReservePercent:0;this.validateEdgeReserve();
+    this.$('edge-reserve').value=Number.isFinite(settings?.edgeReservePercent)&&settings.edgeReservePercent>=0&&settings.edgeReservePercent<=1000?settings.edgeReservePercent:0;this.validateEdgePurchase('edge-reserve');
     this.$('include-rooms').checked=settings?.includeRooms===true;
     this.dimensionModeNotice='';this.$('dimension-mode').value=['source','none'].includes(settings?.dimensionMode)?settings.dimensionMode:'auto';
-    this.$('frame-facades').checked=settings?.includeFrameFacades===true;this.$('cutting-plans').checked=settings?.includeCuttingPlans===true;
+    this.$('frame-facades').checked=settings?.includeFrameFacades===true;
     this.$('cutting-optimization').value=CUTTING_PRIORITIES.includes(settings?.cutting?.optimization)?settings.cutting.optimization:'balanced';
     this.$('cutting-workshop-extra-sheets').value=WORKSHOP_SHEET_BUDGETS.includes(settings?.cutting?.workshopExtraSheets)?settings.cutting.workshopExtraSheets:0;
     this.$('cutting-direction').value=CUTTING_DIRECTIONS.includes(settings?.cutting?.direction)?settings.cutting.direction:'auto';
@@ -1076,6 +1374,7 @@ export class ProjectDocuments{
     for(const [key,part] of Object.entries(settings?.cutting?.parts||{}))if(part&&typeof part.signature==='string'){
       const saved={signature:part.signature};for(const field of ['subtractEdges','jointing','respectGrain'])if(typeof part[field]==='boolean')saved[field]=part[field];
       for(const field of ['jointingAllowance','glueAllowance'])if(Object.hasOwn(part,field))saved[field]=Number.isFinite(part[field])?part[field]:null;
+      for(const [field,modelField] of Object.entries(FACADE_MODEL_FIELDS))if(typeof saved[field]==='boolean'&&part[modelField]===false)saved[modelField]=false;
       this.partSettings.set(key,saved);
     }
     this.facadeSelection=new Map(Object.entries(settings?.cutting?.facadeSelection||{}).filter(([key,signature])=>key&&typeof signature==='string'));
@@ -1096,6 +1395,7 @@ export class ProjectDocuments{
     }
     this.grainIndex=0;this.$('grain-search').value='';
     for(const [field,fallback] of [['kerf',''],['trim',10]]){const value=settings?.cutting?.[field],input=this.$('cutting-'+field);input.value=value===null?'':Number.isFinite(value)?value:fallback;input.setCustomValidity('');input.setAttribute('aria-invalid','false');}
+    this.$('cutting-model-edges').checked=!settings||settings.cutting?.edgeSettingsMode==='model';
     this.$('cutting-subtract-edges').checked=settings?.cutting?.subtractEdges===true;this.$('cutting-jointing').checked=settings?.cutting?.jointing===true;
     this.$('cutting-jointing-allowance').value=Number.isFinite(settings?.cutting?.jointingAllowance)?settings.cutting.jointingAllowance:'';
     this.$('cutting-jointing-allowance').setCustomValidity('');this.$('cutting-jointing-allowance').setAttribute('aria-invalid','false');
@@ -1165,17 +1465,16 @@ export class ProjectDocuments{
     const cutting=cuttingMaterials(this.optionsReport,module);this.cutMaterials=cutting.materials;
     this.$('frame-facades').disabled=!!this.busy||!frames.length;if(!frames.length)this.$('frame-facades').checked=false;
     this.$('frame-hint').textContent=frames.length?`Найдено рамочных фасадов: ${frames.length}.`:'В выбранном составе рамочные фасады не найдены.';
-    this.$('cutting-plans').disabled=!!this.busy||!this.cutMaterials.length||FULL_PACKS.includes(this.pack());if(FULL_PACKS.includes(this.pack()))this.$('cutting-plans').checked=!!this.cutMaterials.length;else if(!this.cutMaterials.length)this.$('cutting-plans').checked=false;
     const active=this.includedCuttingMaterials(),excluded=this.cutMaterials.filter(material=>!this.cuttingMaterialIncluded(material));
-    this.$('cutting-hint').textContent=this.cutMaterials.length?(active.length?`Материалов для раскроя: ${active.length} из ${this.cutMaterials.length}. Размеры листов задаются только для включённых материалов.`:'Нет включённых материалов для раскроя. Отметьте нужные материалы ниже; остальные документы комплекта будут сформированы.'):'В выбранном составе нет подходящих плитных деталей для раскроя.';
-    if(excluded.length)this.$('cutting-hint').textContent+=` Исключено материалов: ${excluded.length}, деталей: ${excluded.reduce((sum,material)=>sum+material.partCount,0)}.`;
-    if(cutting.excluded?.length)this.$('cutting-hint').textContent+=` Не включено деталей: ${cutting.excluded.length}.`;
+    this.$('cutting-scope').textContent=this.cutMaterials.length?(active.length?`Материалов для раскроя: ${active.length} из ${this.cutMaterials.length}. Размеры листов задаются только для включённых материалов.`:'Нет включённых материалов для раскроя. Отметьте нужные материалы в настройках.'):'В выбранном составе нет подходящих плитных деталей для раскроя.';
+    if(excluded.length)this.$('cutting-scope').textContent+=` Исключено материалов: ${excluded.length}, деталей: ${excluded.reduce((sum,material)=>sum+material.partCount,0)}.`;
+    if(cutting.excluded?.length)this.$('cutting-scope').textContent+=` Не включено деталей: ${cutting.excluded.length}.`;
     const surfaces=(module?module.parts:this.optionsReport.parts||[]).filter(specialPanelKind).length;
-    if(surfaces)this.$('cutting-hint').textContent+=this.pack()==='cutting'?` Столешницы и пристенки (${surfaces}) в карты раскроя не входят; их чертежи доступны в общем комплекте.`:` Столешницы и пристенки (${surfaces}) — на отдельных листах с размерами и вырезами; размеры плит для них не нужны.`;
-    this.$('cutting-scope').textContent=this.$('cutting-hint').textContent;this.$('build').disabled=!!this.busy||this.pack()==='cutting'&&!this.cutMaterials.length;
+    if(surfaces)this.$('cutting-scope').textContent+=this.pack()==='cutting'?` Столешницы и пристенки (${surfaces}) в карты раскроя не входят; их чертежи доступны в общем комплекте.`:` Столешницы и пристенки (${surfaces}) — на отдельных листах с размерами и вырезами; размеры плит для них не нужны.`;
+    this.$('build').disabled=!!this.busy||this.pack()==='cutting'&&!this.cutMaterials.length;
     this.updateCuttingVisibility();this.syncCuttingMaterialControls();this.renderGrainGroups();
   }
-  updateCuttingVisibility(){const panel=this.$('cutting');panel.hidden=!this.cuttingRequested();this.$('cut-tabs').hidden=panel.hidden;if(!panel.hidden)panel.open=true;this.$('cutting-scope').hidden=this.pack()!=='cutting';this.$('cutting-plans').setAttribute('aria-expanded',String(!panel.hidden));this.updateCuttingOptions();this.setCutTab(this.cutTab);}
+  updateCuttingVisibility(){const panel=this.$('cutting');panel.hidden=!this.cuttingRequested();this.$('cut-tabs').hidden=panel.hidden||this.cutMode==='cnc';if(!panel.hidden)panel.open=true;this.$('cutting-scope').hidden=this.pack()!=='cutting';this.updateCuttingOptions();this.setCutTab(this.cutTab);}
   updateCuttingDirection(disabled=!!this.busy||!this.includedCuttingMaterials().length){
     const direction=this.$('cutting-direction').value,order=this.$('cutting-strip-order').value;
     const partOrder=this.$('cutting-part-order'),partOrderOptions=cuttingPartOrderSelectOptions(direction);
@@ -1204,10 +1503,19 @@ export class ProjectDocuments{
     const active=this.includedCuttingMaterials().length>0,disabled=!!this.busy||!active;
     for(const id of CUTTING_LAYOUT_FIELDS)this.$(id).disabled=disabled;
     this.updateCuttingDirection(disabled);
-    for(const field of ['kerf','trim','min-remnant-length','min-remnant-width','edge-overhang','min-strip-width','max-cut-length']){this.$('cutting-'+field).required=active;this.$('cutting-'+field).disabled=!!this.busy||!active;}
-    this.$('cutting-jointing-field').hidden=!jointing;input.required=jointing&&this.cuttingParts().some(part=>this.partUsesCommonAllowance(part));input.disabled=!!this.busy||!jointing||!active;
-    this.$('cutting-jointing').setAttribute('aria-expanded',String(jointing));
-    if(!jointing){input.setCustomValidity('');input.setAttribute('aria-invalid','false');}
+    for(const field of ['kerf','trim','min-remnant-length','min-remnant-width','min-strip-width','max-cut-length']){this.$('cutting-'+field).required=active;this.$('cutting-'+field).disabled=!!this.busy||!active;}
+    const modelEdges=this.$('cutting-model-edges').checked;
+    this.$('cutting-model-edges').disabled=disabled;
+    this.$('cutting-manual-edges').hidden=modelEdges;
+    for(const id of ['cutting-subtract-edges','cutting-jointing'])this.$(id).disabled=disabled||modelEdges;
+    this.$('cutting-jointing-field').hidden=modelEdges||!jointing;input.required=!modelEdges&&jointing&&this.cuttingParts().some(part=>this.partUsesCommonAllowance(part));input.disabled=disabled||modelEdges||!jointing;
+    this.$('cutting-jointing').setAttribute('aria-expanded',String(!modelEdges&&jointing));
+    if(modelEdges||!jointing){input.setCustomValidity('');input.setAttribute('aria-invalid','false');}
+    if(modelEdges){
+      this.$('cutting-size-hint').textContent='Вычет кромки и припуск берутся из БАЗИС для каждого торца. Для выбранных фасадов их можно изменить во вкладке «Фасады».';
+      this.renderCuttingParts();
+      return;
+    }
     const parts=this.cuttingParts(),defaults=this.cuttingDefaults();
     const withDeduction=parts.filter(part=>cuttingPartSettings(part,defaults,this.partSettings,this.sheetSettings).subtractEdges).length;
     const hasExceptions=subtract?withDeduction<parts.length:withDeduction>0;
@@ -1222,6 +1530,18 @@ export class ProjectDocuments{
     this.$('cutting-size-hint').textContent=text;this.renderCuttingParts();
   }
   cuttingMaterialIncluded(material){return this.sheetSettings.get(material.key)?.included!==false;}
+  setCuttingMaterialIncluded(key,included){
+    const material=this.cutMaterials.find(row=>row.key===key);
+    if(this.busy||!material||this.cuttingMaterialIncluded(material)===included)return;
+    this.sheetSettings.set(key,{...this.sheetSettings.get(key),included});
+    this.cncCleanup?.syncMaterial?.(key,included);
+    this.cutPartPage=0;
+    this.updateAdditionalAvailability();
+    this.syncCuttingMaterialControls();
+    if(this.cuttingValidationVisible)this.validateCutting();
+    this.saveSettings();
+    this.invalidateCuttingSettings();
+  }
   includedCuttingMaterials(){return this.cutMaterials.filter(material=>this.cuttingMaterialIncluded(material));}
   cuttingParts(){return this.includedCuttingMaterials().flatMap(material=>material.parts);}
   addGrainGroup(partKeys=[],layout){
@@ -1440,16 +1760,16 @@ export class ProjectDocuments{
         const value=field==='trim'?input.checked:field==='grainAxis'?input.value:numericValue(input);
         this.sheetSettings.set(material.key,{...current,stock:current.stock.map((item,i)=>i===rowIndex?{...item,[field]:value}:item)});
       }else{
-        if(!['length','width','grainAxis','respectGrain','included','allowNewSheets','subtractEdges'].includes(field))return;
-        const boolean=['respectGrain','included','allowNewSheets'].includes(field);
+        if(field==='included'){this.setCuttingMaterialIncluded(material.key,input.checked);return;}
+        if(!['length','width','grainAxis','respectGrain','allowNewSheets','subtractEdges'].includes(field))return;
+        const boolean=['respectGrain','allowNewSheets'].includes(field);
         const saved={...current};
         if(field==='subtractEdges'&&input.value==='inherit')delete saved[field];
         else saved[field]=boolean?input.checked:field==='grainAxis'?input.value:field==='subtractEdges'?input.value==='on':numericValue(input);
         if(['length','width'].includes(field))saved[field+'Manual']=true;
         this.sheetSettings.set(material.key,saved);
         if(field==='subtractEdges')this.updateCuttingOptions();
-        if(field==='included'){this.cutPartPage=0;this.updateAdditionalAvailability();}
-        if(['length','width','allowNewSheets','included'].includes(field))this.syncCuttingMaterialControls();
+        if(['length','width','allowNewSheets'].includes(field))this.syncCuttingMaterialControls();
       }
       if(this.cuttingValidationVisible)this.validateCutting();
       this.saveSettings();this.invalidateCuttingSettings();
@@ -1464,17 +1784,14 @@ export class ProjectDocuments{
         rows.splice(Number(button.dataset.stock),1);
         focus=`sheet-${index}-add-remnant`;
       }else if(action==='sheet'||action==='remnant'){
-        const prefix=action==='sheet'?'Л':'О';
-        let number=1;
-        while(rows.some(row=>row.id===prefix+number))number++;
-        rows.push({id:prefix+number,kind:action,length:action==='sheet'?settings.length:null,width:action==='sheet'?settings.width:null,quantity:1,trim:action==='sheet'});
+        rows.push({id:nextCuttingStockId(rows,action),kind:action,length:action==='sheet'?settings.length:null,width:action==='sheet'?settings.width:null,quantity:1,trim:action==='sheet'});
         focus=`sheet-${index}-stock-${rows.length-1}-length`;
       }else return;
       this.sheetSettings.set(material.key,{...settings,stock:rows});
       this.renderCuttingStock(index,rows);
       this.syncCuttingMaterialControls();
       if(this.cuttingValidationVisible)this.validateCutting();
-      this.saveSettings();this.invalidate();this.$(focus)?.focus();
+      this.saveSettings();this.invalidateCuttingSettings();this.$(focus)?.focus();
     };
   }
   renderCuttingStock(index,rows){
@@ -1491,6 +1808,7 @@ export class ProjectDocuments{
           <label class="documents-check"><input id="documents-${prefix}-trim" ${attrs} data-field="trim" type="checkbox"${row.trim!==false?' checked':''}> Подрезать края</label>
           <button id="documents-${prefix}-remove" type="button" class="button secondary" ${attrs} data-stock-action="remove" aria-label="Удалить ${escapeText(row.id)} из раскроя">Удалить</button>
         </div>
+        <p class="documents-option-note">Укажите фактический формат и количество одинаковых заготовок. Направление рисунка относится к этому формату.</p>
         <p id="documents-${prefix}-error" class="form-error" hidden></p>
       </fieldset>`;
     }).join('');
@@ -1502,7 +1820,8 @@ export class ProjectDocuments{
       if(checkbox){checkbox.checked=included;checkbox.disabled=!!this.busy;}
       const settings=this.sheetSettings.get(material.key)||{},enabled=!this.busy&&included,newSheets=settings.allowNewSheets!==false;
       for(const field of ['allowNewSheets','grainAxis','respectGrain','subtractEdges','add-sheet','add-remnant']){
-        const control=this.$(`sheet-${index}-${field}`);if(control)control.disabled=!enabled;
+        const control=this.$(`sheet-${index}-${field}`);
+        if(control)control.disabled=!enabled||(field==='subtractEdges'&&this.$('cutting-model-edges').checked);
       }
       for(const field of ['length','width']){
         const input=this.$(`sheet-${index}-${field}`);if(!input)continue;
@@ -1531,10 +1850,11 @@ export class ProjectDocuments{
       if(!included){const message=this.$(`sheet-${index}-error`);if(message){message.textContent='';message.hidden=true;}}
     }
   }
-  cuttingDefaults(){return {subtractEdges:this.$('cutting-subtract-edges').checked,jointing:this.$('cutting-jointing').checked,jointingAllowance:numericValue(this.$('cutting-jointing-allowance'))};}
+  cuttingDefaults(){return {edgeSettingsMode:this.$('cutting-model-edges').checked?'model':'manual',subtractEdges:this.$('cutting-subtract-edges').checked,jointing:this.$('cutting-jointing').checked,jointingAllowance:numericValue(this.$('cutting-jointing-allowance'))};}
   cuttingPartOverride(part){const saved=this.partSettings.get(cuttingPartKey(part));return saved&&saved.signature===cuttingPartSignature(part)&&CUTTING_PART_FIELDS.some(field=>Object.hasOwn(saved,field))?saved:null;}
   saveCuttingPartOverride(part,saved){
     const key=cuttingPartKey(part);
+    for(const [field,modelField] of Object.entries(FACADE_MODEL_FIELDS))if(typeof saved[field]!=='boolean')delete saved[modelField];
     if(CUTTING_PART_FIELDS.some(field=>Object.hasOwn(saved,field)))this.partSettings.set(key,saved);else this.partSettings.delete(key);
   }
   partUsesCommonAllowance(part){const saved=this.cuttingPartOverride(part);return (saved?.jointing??this.$('cutting-jointing').checked)&&!Object.hasOwn(saved||{},'jointingAllowance');}
@@ -1572,8 +1892,10 @@ export class ProjectDocuments{
     this.$('cutting-part-list').innerHTML=this.visibleCuttingParts.map(({part,index,copies})=>{
       const saved=this.cuttingPartOverride(part)||{},effective=cuttingPartSettings(part,defaults,settings,this.sheetSettings),size=(part.drawing?.dimensions||part.dimensions).map(value=>Number(value.toFixed(2))).join(' × '),disabled=this.busy?' disabled':'';
       const key=cuttingPartKey(part),group=grouped.get(key),selected=this.edgeSelection.has(key)?' documents-cutting-picked':'';
+      const nativeEdges=defaults.edgeSettingsMode==='model';
+      const manualJointing=!nativeEdges&&effective.jointing;
       const select=(field,label,on,off,inherit,locked=false)=>`<label class="documents-field">${label}<select id="documents-cutting-part-${index}-${field}" data-part="${index}" data-field="${field}"${locked?' disabled':disabled}><option value="inherit"${typeof saved[field]!=='boolean'?' selected':''}>${inherit}</option><option value="on"${saved[field]===true?' selected':''}>${on}</option><option value="off"${saved[field]===false?' selected':''}>${off}</option></select></label>`;
-      return `<fieldset class="documents-cutting-part${selected}"><legend>${escapeText(part.displayNumber||part.number||'Деталь')} · ${escapeText(part.name||'Панель')}</legend><p class="documents-option-note">${escapeText([part.module?.number,part.module?.name].filter(Boolean).join(' · '))}${part.module?' · ':''}${escapeText(size)} мм · ${escapeText(part.material)}${copies?` · ${copies} шт. на листе`:''}</p><div class="documents-cutting-part-fields">${select('subtractEdges','Толщина кромки','Вычитать','Не вычитать','По материалу')}${select('jointing','Прифуговка','Добавлять','Не добавлять','По общим настройкам')}${select('respectGrain','Направление текстуры','Учитывать','Разрешить поворот','По материалу',!!group)}<label class="documents-field"${effective.jointing?'':' hidden'}>Припуск на сторону, мм<input id="documents-cutting-part-${index}-jointingAllowance" data-part="${index}" data-field="jointingAllowance" type="number" min="0" max="100" step="any" inputmode="decimal" value="${Number.isFinite(saved.jointingAllowance)?saved.jointingAllowance:''}" placeholder="${Number.isFinite(defaults.jointingAllowance)?defaults.jointingAllowance:'Укажите припуск'}" aria-describedby="documents-cutting-part-${index}-error"${disabled||(!effective.jointing?' disabled':'')}></label></div>${group?`<p class="documents-option-note">Подбор текстуры: ${escapeText(group)}</p>`:''}<p id="documents-cutting-part-${index}-blank" class="documents-option-note"></p><p id="documents-cutting-part-${index}-error" class="form-error" hidden></p></fieldset>`;
+      return `<fieldset class="documents-cutting-part${selected}"><legend>${escapeText(part.displayNumber||part.number||'Деталь')} · ${escapeText(part.name||'Панель')}</legend><p class="documents-option-note">${escapeText([part.module?.number,part.module?.name].filter(Boolean).join(' · '))}${part.module?' · ':''}${escapeText(size)} мм · ${escapeText(part.material)}${copies?` · ${copies} шт. на листе`:''}</p><div class="documents-cutting-part-fields">${select('subtractEdges','Толщина кромки','Вычитать','Не вычитать','По материалу',nativeEdges)}${select('jointing','Прифуговка','Добавлять','Не добавлять','По общим настройкам',nativeEdges)}${select('respectGrain','Направление текстуры','Учитывать','Разрешить поворот','По материалу',!!group)}<label class="documents-field"${manualJointing?'':' hidden'}>Припуск на сторону, мм<input id="documents-cutting-part-${index}-jointingAllowance" data-part="${index}" data-field="jointingAllowance" type="number" min="0" max="100" step="any" inputmode="decimal" value="${Number.isFinite(saved.jointingAllowance)?saved.jointingAllowance:''}" placeholder="${Number.isFinite(defaults.jointingAllowance)?defaults.jointingAllowance:'Укажите припуск'}" aria-describedby="documents-cutting-part-${index}-error"${disabled||(!manualJointing?' disabled':'')}></label></div>${group?`<p class="documents-option-note">Подбор текстуры: ${escapeText(group)}</p>`:''}<p id="documents-cutting-part-${index}-blank" class="documents-option-note"></p><p id="documents-cutting-part-${index}-error" class="form-error" hidden></p></fieldset>`;
     }).join('')||'<p class="documents-option-note">Детали не найдены. Измените поиск или фильтр.</p>';
     this.$('cutting-part-page').textContent=matches.length?`${this.cutPartPage*CUTTING_PARTS_PER_PAGE+1}–${Math.min(matches.length,(this.cutPartPage+1)*CUTTING_PARTS_PER_PAGE)} из ${matches.length}`:'0 деталей';
     this.$('cutting-part-prev').disabled=!!this.busy||this.cutPartPage===0;this.$('cutting-part-next').disabled=!!this.busy||this.cutPartPage===last;
@@ -1584,7 +1906,7 @@ export class ProjectDocuments{
     const defaults=this.cuttingDefaults(),parts=Object.fromEntries(this.partSettings);
     for(const {part,index} of this.visibleCuttingParts||[]){
       const effective=cuttingPartSettings(part,defaults,parts,this.sheetSettings);
-      const valid=!effective.jointing||Number.isFinite(effective.jointingAllowance)&&effective.jointingAllowance>0&&effective.jointingAllowance<=100;
+      const valid=effective.modelJointing||!effective.jointing||Number.isFinite(effective.jointingAllowance)&&effective.jointingAllowance>0&&effective.jointingAllowance<=100;
       const input=this.$(`cutting-part-${index}-jointingAllowance`),message=this.$(`cutting-part-${index}-error`),error=valid?'':'Укажите припуск на прифуговку больше 0 и не более 100 мм на каждую кромимую сторону.';
       input?.setCustomValidity(error);input?.setAttribute('aria-invalid',String(!valid));if(message){message.textContent=error;message.hidden=valid;}
       const preview=this.$(`cutting-part-${index}-blank`);
@@ -1592,8 +1914,8 @@ export class ProjectDocuments{
       const blank=valid?documentBlankSize(part,effective):null;
       if(blank?.adjustment){
         const {width,height}=blank.adjustment;
-        const edge=effective.subtractEdges?'Толщина кромки вычитается':'Толщина кромки сохраняется';
-        const jointing=effective.jointing?`Прифуговка +${mm(effective.jointingAllowance)} мм на кромимую сторону`:'Прифуговка выключена';
+        const edge=effective.modelSubtractEdges?'Подрезка по торцам из БАЗИС':effective.subtractEdges?'Толщина кромки вычитается':'Толщина кромки сохраняется';
+        const jointing=effective.modelJointing?'Прифуговка по торцам из БАЗИС':effective.jointing?`Прифуговка +${mm(effective.jointingAllowance)} мм на кромимую сторону`:'Прифуговка выключена';
         const glue=effective.glueAllowance>0?` · Склейка +${mm(effective.glueAllowance)} мм на сторону`:'';
         preview.textContent=`Заготовка для раскроя: ${mm(width)} × ${mm(height)} мм · ${edge} · ${jointing}${glue}`;
       }else preview.textContent=blank?.error?.reason??'Размер заготовки появится после ввода припуска.';
@@ -1602,9 +1924,7 @@ export class ProjectDocuments{
   renderCuttingMaterials(){
     const openStock=this.cutMaterials.map((_,index)=>this.$(`sheet-${index}-stock`)?.open);
     this.$('cutting-materials').innerHTML=this.cutMaterials.map((material,index)=>{
-      const inferred=inferSheetFormat(material.material,material.thickness);
-      const saved={included:true,respectGrain:true,length:null,width:null,grainAxis:'x',...this.sheetSettings.get(material.key)};
-      for(const field of ['length','width'])if(!Number.isFinite(saved[field])&&saved[field+'Manual']!==true&&inferred)saved[field]=inferred[field];
+      const saved=materialSheetSettings(material,this.sheetSettings.get(material.key));
       this.sheetSettings.set(material.key,saved);
       const prefix=`sheet-${index}`,attrs=`data-material="${index}"`;
       const input=(field,label)=>`<label class="documents-field">${label}<input id="documents-${prefix}-${field}" ${attrs} data-field="${field}" type="number" min="0" max="100000" step="any" inputmode="decimal" value="${Number.isFinite(saved[field])?saved[field]:''}" aria-describedby="documents-${prefix}-error documents-${prefix}-format-note"></label>`;
@@ -1618,7 +1938,9 @@ export class ProjectDocuments{
         </div>
         <p id="documents-${prefix}-format-note" class="documents-option-note"></p>
         <label class="documents-check"><input id="documents-${prefix}-respectGrain" ${attrs} data-field="respectGrain" type="checkbox"${saved.respectGrain!==false?' checked':''}> Учитывать направление текстуры</label>
-        <label class="documents-field documents-cutting-priority">Вычет толщины кромки<select id="documents-${prefix}-subtractEdges" ${attrs} data-field="subtractEdges"><option value="inherit"${typeof saved.subtractEdges!=='boolean'?' selected':''}>По общим настройкам</option><option value="on"${saved.subtractEdges===true?' selected':''}>Вычитать для этого материала</option><option value="off"${saved.subtractEdges===false?' selected':''}>Оставить размеры из модели</option></select></label>
+        <p class="documents-option-note">При включённой настройке рисунок детали совмещается с выбранным направлением текстуры листа.</p>
+        <label class="documents-field documents-cutting-priority">Вычет толщины кромки<select id="documents-${prefix}-subtractEdges" ${attrs} data-field="subtractEdges"><option value="inherit"${typeof saved.subtractEdges!=='boolean'?' selected':''}>По общим настройкам</option><option value="on"${saved.subtractEdges===true?' selected':''}>Вычитать для этого материала</option><option value="off"${saved.subtractEdges===false?' selected':''}>Не вычитать для этого материала</option></select></label>
+        <p class="documents-option-note">Вычет уменьшает заготовку на толщину ленты с каждой кромимой стороны.</p>
         <details id="documents-${prefix}-stock" class="documents-cutting-stock"${openStock[index]?' open':''}>
           <summary>Листы в наличии и остатки <span id="documents-${prefix}-stock-count"></span></summary>
           <p class="documents-option-note">Расчёт сначала использует подходящие остатки, затем листы в наличии. Подрезка строки использует общий отступ.</p>
@@ -1638,15 +1960,15 @@ export class ProjectDocuments{
   validateCutting({focus=false}={}){
     if(!this.cuttingRequested())return true;this.cuttingValidationVisible=true;let first=null,invalidPart=null;const active=this.includedCuttingMaterials().length>0;
     if(!this.validateLabelFormat({focus}))return false;
-    for(const [field,label,max=100000] of [['kerf','толщину диска / ширину пропила'],['trim','обрезку края'],['min-remnant-length','минимальную длину полезного остатка'],['min-remnant-width','минимальную ширину полезного остатка'],['edge-overhang','свес кромки',1000],['min-strip-width','минимальную ширину заготовки для реза'],['max-cut-length','максимальную длину реза']]){
+    for(const [field,label,max=100000] of [['kerf','толщину диска / ширину пропила'],['trim','обрезку края'],['min-remnant-length','минимальную длину полезного остатка'],['min-remnant-width','минимальную ширину полезного остатка'],['min-strip-width','минимальную ширину заготовки для реза'],['max-cut-length','максимальную длину реза']]){
       const input=this.$('cutting-'+field),value=numericValue(input),valid=!active||Number.isFinite(value)&&value>=0&&value<=max;
       input.setCustomValidity(valid?'':`Укажите ${label}: число от 0 до ${max} мм.`);input.setAttribute('aria-invalid',String(!valid));if(!valid&&!first)first=input;
     }
-    const jointingInput=this.$('cutting-jointing-allowance'),allowance=numericValue(jointingInput),commonNeeded=this.$('cutting-jointing').checked&&this.cuttingParts().some(part=>this.partUsesCommonAllowance(part)),validAllowance=!commonNeeded||Number.isFinite(allowance)&&allowance>0&&allowance<=100;
+    const jointingInput=this.$('cutting-jointing-allowance'),allowance=numericValue(jointingInput),commonNeeded=!this.$('cutting-model-edges').checked&&this.$('cutting-jointing').checked&&this.cuttingParts().some(part=>this.partUsesCommonAllowance(part)),validAllowance=!commonNeeded||Number.isFinite(allowance)&&allowance>0&&allowance<=100;
     jointingInput.setCustomValidity(validAllowance?'':'Укажите припуск на прифуговку: больше 0 и не более 100 мм на каждую кромимую сторону.');jointingInput.setAttribute('aria-invalid',String(!validAllowance));if(!validAllowance&&!first)first=jointingInput;
     const defaults=this.cuttingDefaults(),parts=Object.fromEntries(this.partSettings);
     for(const [index,part] of this.cuttingParts().entries()){
-      const effective=cuttingPartSettings(part,defaults,parts),valid=!effective.jointing||Number.isFinite(effective.jointingAllowance)&&effective.jointingAllowance>0&&effective.jointingAllowance<=100;
+      const effective=cuttingPartSettings(part,defaults,parts,this.sheetSettings),valid=effective.modelJointing||!effective.jointing||Number.isFinite(effective.jointingAllowance)&&effective.jointingAllowance>0&&effective.jointingAllowance<=100;
       if(!valid&&!invalidPart)invalidPart={index,part,message:`${part.displayNumber||part.number||part.name}: укажите припуск на прифуговку больше 0 и не более 100 мм на каждую кромимую сторону.`};
     }
     if(invalidPart&&focus&&!first){
@@ -1694,7 +2016,7 @@ export class ProjectDocuments{
     if(first&&focus){
       this.$('cutting').open=true;
       if(/^documents-(?:sheet-\d+-|cutting-min-remnant-)/.test(first.id))this.setCutTab('materials');
-      else if(/-(?:jointing|edge-overhang)|^documents-cutting-part-/.test(first.id))this.setCutTab('edges');
+      else if(/-jointing|^documents-cutting-part-/.test(first.id))this.setCutTab('edges');
       else this.setCutTab('settings');
       if(first.id.includes('-stock-'))this.$(`sheet-${first.id.split('-')[2]}-stock`).open=true;
       if(['documents-cutting-min-strip-width','documents-cutting-max-cut-length'].includes(first.id))this.$('cutting-machine').open=true;
@@ -1710,21 +2032,26 @@ export class ProjectDocuments{
     this.$('part-length-hint').hidden=!alongLength;
   }
   updateLayout(){
-    const pack=this.pack(),assembly=['general','assembly','production'].includes(pack);
-    this.updateTabs('tab',PACK_TABS,pack==='parts-length'?'parts':pack==='cutting-specification'?'cutting':pack);
+    const pack=this.pack(),assembly=ASSEMBLY_PACKS.includes(pack);
+    this.updateTabs('tab',PACK_TABS,pack==='parts-length'?'parts':pack);
     this.$('active-panel').setAttribute('aria-labelledby',Object.hasOwn(PACK_TABS,pack)?'documents-tab-'+pack:'documents-title');
-    this.$('title').textContent=this.source?.blockNode?'Комплект документов на блок':'Комплект документов';this.$('exploded-field').hidden=!assembly;this.$('additions').hidden=pack!=='general';this.$('part-dimensions-field').hidden=!['general','parts'].includes(pack)||this.$('compact-parts').checked;this.$('compact-parts-field').hidden=!['general','parts'].includes(pack);this.$('edge-reserve-field').hidden=!['production','general','procurement','cutting'].includes(pack);this.$('pdf').textContent=pack==='production'?'Скачать комплект (ZIP)':pack==='general'?'Скачать все PDF (ZIP)':'Скачать раздел';this.$('line-style').hidden=['cutting','procurement'].includes(pack);
+    this.updateWorkspaceNav();this.$('title').textContent=this.cuttingRequested()?documentLabel('Раскрой'):this.source?.blockNode?'Комплект документов на блок':'Комплект документов';this.$('exploded-field').hidden=pack!=='assembly';this.$('additions').hidden=pack!=='general';this.$('part-dimensions-field').hidden=!['general','parts'].includes(pack)||this.$('compact-parts').checked;this.$('compact-parts-field').hidden=!['general','parts'].includes(pack);this.$('edge-reserve-field').hidden=!['production','general','procurement'].includes(pack);this.$('pdf').textContent=pack==='production'?'Скачать комплект (ZIP)':pack==='general'?'Скачать все PDF (ZIP)':'Скачать раздел';this.$('line-style').hidden=['cutting','procurement','assembly-classic'].includes(pack);
     this.$('part-options').hidden=!['parts','parts-length'].includes(pack);this.updatePartDrawingOptions();
-    this.$('assembly-options').hidden=!['assembly',...FULL_PACKS].includes(pack);
+    this.$('assembly-options').hidden=!assembly;
+    this.syncAssemblyPresentation(pack);
+    this.$('assembly-module-options').hidden=pack!=='assembly'||!this.assemblyGroups?.length;
     if(pack!=='procurement')this.$('register-editor').hidden=true;
     this.$('overall-preview').hidden=pack!=='assembly'||!!this.source?.blockNode&&!this.openOverall;
     this.$('cutting-print').hidden=pack==='cutting-specification';
-    this.$('build').textContent={cutting:'Рассчитать раскрой',procurement:'Сформировать ведомости',parts:'Сформировать чертежи',assembly:'Сформировать общий чертёж',steps:'Сформировать сборку'}[pack]||'Сформировать комплект';
+    this.$('build').textContent={cutting:'Рассчитать раскрой',procurement:'Сформировать ведомости',parts:'Сформировать чертежи','assembly-classic':'Сформировать сборочные чертежи',assembly:'Сформировать общий чертёж',steps:'Сформировать сборку'}[pack]||'Сформировать комплект';
     this.$('dimensions-field').hidden=!assembly;this.$('dimension-hint').hidden=!assembly;this.updateDimensionAvailability();
-    this.$('intro').textContent=pack==='production'?'Комплект по производственным образцам: ведомости материалов и фасадов Excel, спецификация, сборочные чертежи, присадка и карты по материалам PDF. В ZIP — папки «01_Ведомости», «02_Раскрой» и «03_Чертежи».':pack==='assembly'?'Сборочные виды и спецификации деталей модулей.':pack==='general'?'Отдельные PDF: сборочные чертежи, пошаговая сборка, присадка, раскрой и ведомость комплектующих.':pack==='cutting-specification'?'Спецификация деталей и материалов раскроя: позиции, размеры и кромки.':pack==='steps'?'Схемы по шагам и список крепежа на модуль. Неподтверждённые соединения отмечены для проверки.':pack==='parts-length'?'Чертежи с привязками вдоль длинной стороны. В таблице остаются координаты по X и Y.':'';
+    this.$('intro').textContent=pack==='production'?'Ведомости материалов и фасадов Excel, спецификация, сборочные чертежи и присадка деталей.':pack==='assembly-classic'?(this.$('assembly-axonometric-only').checked?
+      documentLabel('На листе модуля остаётся аксонометрия с позициями деталей.'):
+      'После общих видов идёт отдельный лист на каждый модуль. Справа от вида спереди указаны высоты центров присадки. Для петель отсчёт идёт от ближайшего края фасада, для направляющих и полок — от ближайшего края корпуса.'):
+      pack==='assembly'?'Сборочные виды и спецификации деталей модулей.':pack==='general'?'Сборочные чертежи, пошаговая сборка, присадка и ведомость комплектующих.':pack==='cutting-specification'?'Спецификация деталей и материалов раскроя: позиции, размеры и кромки.':pack==='steps'?'Схемы по шагам и список крепежа на модуль. Неподтверждённые соединения отмечены для проверки.':pack==='parts-length'?'Чертежи с привязками вдоль длинной стороны. В таблице остаются координаты по X и Y.':'';
     this.updateCuttingVisibility();this.updateRoomsAvailability();
   }
-  updateRoomsAvailability(){const available=['production','general','assembly'].includes(this.pack())&&this.$('module').value==='all';this.$('rooms-field').hidden=!available;this.$('include-rooms').disabled=!!this.busy||!available;}
+  updateRoomsAvailability(){const available=ASSEMBLY_PACKS.includes(this.pack())&&this.$('module').value==='all';this.$('rooms-field').hidden=!available;this.$('include-rooms').disabled=!!this.busy||!available;}
   updateDimensionAvailability(report=this.optionsReport){
     this.sourceDimensionCount=Array.isArray(report?.sourceDimensions)?report.sourceDimensions.length:0;
     const module=this.$('module').value;this.autoDimensionCount=report?selectDocumentDimensionModules(report).filter(m=>module==='all'||m.number===module).length:0;
@@ -1741,7 +2068,8 @@ export class ProjectDocuments{
     if(this.dimensionModeNotice)parts.push(this.dimensionModeNotice);
     if(this.sourceDimensionCount)parts.push(`В B3D найдены линейные размеры: ${this.sourceDimensionCount}.`);
     else if(!this.dimensionModeNotice.includes('нет доступных линейных'))parts.push('В этом B3D нет доступных линейных размеров БАЗИС.');
-    if(mode==='source')parts.push(blocks?'На выбранных видах печатаются размеры из файла, недостающие габариты блоков и внутренние размеры.':'Размеры из файла, без автоматического дополнения: в выбранном составе нет блоков для авторазмеров.');
+    if(this.pack()==='assembly-classic'&&mode!=='none')parts.push(mode==='source'?'На видах модуля показаны размеры БАЗИС, габариты и высоты присадки из модели.':'На видах модуля показаны габариты и высоты присадки из модели.');
+    else if(mode==='source')parts.push(blocks?'На выбранных видах печатаются размеры из файла, недостающие габариты блоков и внутренние размеры.':'Размеры из файла, без автоматического дополнения: в выбранном составе нет блоков для авторазмеров.');
     else if(mode==='auto')parts.push(`Для каждого блока печатаются выбранные виды и второй лист с габаритами, шириной секций и просветами между полками.`);
     else parts.push('Чертежи будут без размерных линий. Размеры деталей сохранятся в таблицах.');
     this.$('dimension-hint').textContent=parts.join(' ');
@@ -1758,19 +2086,23 @@ export class ProjectDocuments{
     }
     return valid;
   }
-  validateEdgeReserve(){const input=this.$('edge-reserve'),value=numericValue(input),valid=Number.isFinite(value)&&value>=0&&value<=1000;input.setCustomValidity(valid?'':'Укажите запас кромки от 0 до 1000%.');input.setAttribute('aria-invalid',String(!valid));return valid;}
+  validateEdgePurchase(field){
+    const input=this.$(field),value=numericValue(input),valid=Number.isFinite(value)&&value>=0&&value<=1000;
+    const message=field==='edge-reserve'?'Укажите запас кромки от 0 до 1000%.':'Свес кромки должен быть от 0 до 1 000 мм.';
+    input.setCustomValidity(valid?'':message);input.setAttribute('aria-invalid',String(!valid));return valid;
+  }
   clearPDF(){for(const url of new Set([this.pdfURL,...this.pdfURLs||[]].filter(Boolean)))setTimeout(()=>URL.revokeObjectURL(url),10000);this.pdfURLs=[];this.pdfOutputs=[];this.attachmentOutputs=[];this.workbookOutputs=[];this.workbookData=null;this.pdfURL=null;this.$('downloads').replaceChildren();this.$('downloads').hidden=true;this.$('save').hidden=true;this.$('save').removeAttribute('href');this.$('pdf').hidden=false;}
   warmPDF(){if(!this.pdfWarmup)this.pdfWarmup=(async()=>{const {preloadDocumentPDF}=await import('./document-pdf.js');await preloadDocumentPDF?.();})().catch(()=>{this.pdfWarmup=null;});return this.pdfWarmup;}
   publishOutput(output){const a=document.createElement('a'),url=URL.createObjectURL(output.blob);this.pdfURLs.push(url);a.href=url;a.download=output.name;a.className='button secondary';const extension=output.name.split('.').at(-1).toUpperCase();a.textContent=output.title+' · '+(extension==='XLSX'?'Excel':extension);this.$('downloads').append(a);this.$('downloads').hidden=false;return output;}
-  publishPDF(file,blob,index){const output={name:file.archivePath?.startsWith('02_Раскрой/')?file.archivePath.split('/').at(-1):documentPDFFileName(this.source.title,file.title),blob,title:file.title,...(file.archivePath?{archivePath:file.archivePath}:{})};this.pdfOutputs[index]=output;return this.publishOutput(output);}
-  setModel(root,rooms,title,getSourceSha256){this.reset();this.modelSource={root,rooms:new Set(rooms),title,getSourceSha256};this.source=this.modelSource;document.getElementById('documents-open').disabled=false;this.entries.hidden=false;for(const id of PACK_ENTRIES)this.$(id).disabled=false;}
-  setContext(model,base){this.context={model,base};}
+  publishPDF(file,blob,index){const output={name:file.archivePath?.startsWith(documentLabel('02_Раскрой/'))?file.archivePath.split('/').at(-1):documentPDFFileName(this.source.title,file.title),blob,title:file.title,...(file.archivePath?{archivePath:file.archivePath}:{})};this.pdfOutputs[index]=output;return this.publishOutput(output);}
+  setModel(root,rooms,title,getSourceSha256,inventory=null,allowPacks=true){this.reset();this.modelSource={root,rooms:new Set(rooms),title,getSourceSha256,allowPacks};this.source=this.modelSource;this.blockInventory=inventory;this.entryControls.setAvailable(true,allowPacks);}
+  setContext(model,base,viewerId,productionQr){this.context={model,base,viewerId,productionQr};}
   reset(){
+    closeMaterialUsage();
     this.resetScope();
     this.scopeSessions=new WeakMap();
     this.modelSource=null;this.source=null;this.context=null;this.blockInventory=null;
-    document.getElementById('documents-open').disabled=true;this.entries.hidden=true;
-    for(const id of PACK_ENTRIES)this.$(id).disabled=true;
+    this.entryControls.setAvailable(false);
   }
   resetScope(saved){
     this.generation++;this.abort?.abort();
@@ -1791,12 +2123,48 @@ export class ProjectDocuments{
     this.sourceDimensionCount=0;this.autoDimensionCount=0;this.dimensionModeNotice='';
   }
   open(pack='general'){return this.openSource(this.modelSource??this.source,pack);}
+  showMaterialUsage(){
+    const source=this.modelSource,context=this.context;
+    if(!source)return;
+    const settings=this.savedSettings(source);
+    const session=this.source===source?this.cuttingSession:this.scopeSessions.get(source.root)?.cutting;
+    const plan=matchingCuttingPlan(session,settings,'all');
+    let report;
+    openMaterialUsage({
+      title:source.title,
+      modelKey:context?.viewerId&&context.model.id?context.viewerId+'/'+context.model.id:null,
+      loadUsage:async(signal,formats)=>{
+        if(!report){
+          let items=[];
+          if(context){
+            items=await withRequestTimeout(signal,15000,async requestSignal=>{
+              const response=await fetch(context.base+'/components',{cache:'no-store',signal:requestSignal});
+              if(!response.ok)throw Error('Не удалось прочитать дополнения технолога. Повторите расчёт.');
+              return (await response.json()).items;
+            });
+          }
+          if(signal.aborted||source!==this.modelSource)throw new DOMException('Aborted','AbortError');
+          report=items.length?documentData(source.root,{...source,manual:items,revision:context.model.revision}):this.modelInventory();
+        }
+        return calculateMaterialUsage(report,{settings,plan,formats});
+      },
+      onCalculate:source.allowPacks===false?undefined:()=>{
+        if(source!==this.modelSource)return;
+        this.open('cutting');
+        if(this.$('module').value!=='all'){
+          this.$('module').value='all';
+          this.changeModule();
+        }
+        this.setCutTab('materials');
+      },
+    });
+  }
   modelInventory(){
     const model=this.modelSource;
     return this.blockInventory??=documentData(model.root,model);
   }
   openForBlock(blockNode){
-    if(!this.modelSource||!blockNode||this.cuttingPickClosed)return;
+    if(!this.modelSource||!blockNode||this.cuttingPickClosed||this.modelSource.allowPacks===false||this.context?.model.canCreateDocumentPacks===false)return;
     let source=this.source?.blockNode===blockNode?this.source:this.scopeSessions.get(blockNode)?.source;
     if(!source){
       const model=this.modelSource;
@@ -1805,7 +2173,7 @@ export class ProjectDocuments{
     return this.openSource(source,'procurement');
   }
   openSource(source,pack){
-    if(!source||this.cuttingPickClosed)return;
+    if(!source||this.cuttingPickClosed||this.modelSource?.allowPacks===false||this.context?.model.canCreateDocumentPacks===false)return;
     if(this.source!==source){
       const previous=this.source;
       if(previous)this.scopeSessions.set(previous.blockNode??previous.root,{
@@ -1823,17 +2191,23 @@ export class ProjectDocuments{
     if(source===this.modelSource)this.blockInventory=report;
     this.moduleChoices=moduleScopeChoices(report);
     this.$('module').replaceChildren(new Option(source.blockNode?'Блок целиком':'Вся модель','all'),
-      ...Array.from(this.moduleChoices,([number,{label}])=>new Option(label,number)));
+      ...Array.from(this.moduleChoices,([number,{label}])=>new Option(label,number)),
+      ...(source.blockNode?[new Option('Вся модель','whole-product')]:[]));
     this.$('module').value=this.lastModule??this.cuttingSession.module??'all';
     this.updateDimensionAvailability(report);this.restoreSettings();this.loadTemplates();
     this.$('pack').value=Object.hasOwn(PACKS,pack)?pack:'general';
-    this.visiblePack=this.pack();this.updateLayout();this.updateAdditionalAvailability();
-    this.cuttingSession.open();this.packageSession.activate(this.pack());
+    this.visiblePack=this.pack();this.showAssemblyViews(this.visiblePack);this.updateLayout();this.updateAdditionalAvailability();
+    if(this.cuttingRequested())this.cuttingSession.open();this.packageSession.activate(this.pack());
   }
-  controls(busy){this.busy=busy;this.$('cutting-label-format').disabled=busy;for(const id of ['build','pack',...PACK_ENTRIES,'module','exploded','layout','dimension-mode','line-color','part-dimensions','include-rooms',...CUTTING_FIELDS,...CUTTING_CHECKS,...STAMP_FIELDS,...PART_FIELDS,...ASSEMBLY_FIELDS,...CUTTING_LAYOUT_FIELDS,'cover','stamp-open','file','compact-parts','edge-reserve','template-select','template-name','template-save','template-apply','template-delete','overall-preview'])this.$(id).disabled=busy;this.syncCuttingMaterialControls();this.updateRoomsAvailability();this.updateDimensionAvailability();this.updateAdditionalAvailability();this.updateCuttingDirection();this.updateTabs('tab',PACK_TABS,this.pack());this.$('pdf').disabled=busy||!this.pages.length;this.cuttingSession.render();this.setCutTab(this.cutTab);this.packageSession.render?.();}
+  controls(busy){this.busy=busy;this.$('cutting-label-format').disabled=busy;for(const id of ['build','pack',...PACK_ENTRIES,'module','exploded','layout','dimension-mode','line-color','part-dimensions','include-rooms',...CUTTING_FIELDS,...CUTTING_CHECKS,...STAMP_FIELDS,...PART_FIELDS,...ASSEMBLY_FIELDS,...CUTTING_LAYOUT_FIELDS,'cover','stamp-open','file','compact-parts','edge-reserve','cutting-edge-overhang','template-select','template-name','template-save','template-apply','template-delete','overall-preview'])this.$(id).disabled=busy;this.syncAssemblyPresentation(this.pack());this.syncCuttingMaterialControls();this.updateRoomsAvailability();this.updateDimensionAvailability();this.updateAdditionalAvailability();this.updateCuttingDirection();this.updateTabs('tab',PACK_TABS,this.pack());this.updateTabs('mode',CUT_MODES,this.cutMode);this.updateSheetSelection();this.cuttingSession.render();this.setCutTab(this.cutTab);this.packageSession.render?.();}
   async build({throwOnError=false,showWorkspace=false,moduleSheet}={}){
-    if(!this.source||this.busy)return;if(['production','general','procurement','cutting'].includes(this.pack())&&!this.validateEdgeReserve()){if(this.pack()==='cutting')this.setCutTab('edges');this.$('edge-reserve').reportValidity();this.$('edge-reserve').focus();return;}if(this.pack()==='cutting'&&!this.includedCuttingMaterials().length){this.setCutTab('materials');this.$('error').textContent=this.cutMaterials.length?'Нет включённых материалов для раскроя. Отметьте нужные материалы в настройках.':'В выбранном составе нет подходящих плитных деталей для раскроя.';this.$('error').hidden=false;return;}this.updateDimensionAvailability();if((this.$('layout').value==='technical'||['procurement','production'].includes(this.pack())||this.cuttingRequested())&&!this.validateQuantity({focus:true}))return;if(!this.validateCutting({focus:true}))return;const options=this.settings();this.saveSettings();const generation=++this.generation,cancelled=()=>generation!==this.generation||!this.dialog.open;
-    this.clearPDF();this.pages=[];this.controls(true);this.$('body').hidden=true;this.$('error').hidden=true;this.abort=new AbortController();void this.warmPDF();
+    if(!this.source||this.busy)return;
+    if(['production','general','procurement'].includes(this.pack())){
+      const invalid=['edge-reserve','cutting-edge-overhang'].find(field=>!this.validateEdgePurchase(field));
+      if(invalid){this.$(invalid).reportValidity();this.$(invalid).focus();return;}
+    }
+    if(this.pack()==='cutting'&&!this.includedCuttingMaterials().length){this.setCutTab('materials');this.$('error').textContent=this.cutMaterials.length?'Нет включённых материалов для раскроя. Отметьте нужные материалы в настройках.':'В выбранном составе нет подходящих плитных деталей для раскроя.';this.$('error').hidden=false;return;}this.updateDimensionAvailability();if((this.$('layout').value==='technical'||['procurement','production'].includes(this.pack())||this.cuttingRequested())&&!this.validateQuantity({focus:true}))return;if(!this.validateCutting({focus:true}))return;const options=this.settings();this.saveSettings();const generation=++this.generation,cancelled=()=>generation!==this.generation||!this.dialog.open;
+    this.clearPDF();this.pages=[];this.clearSheetPreview();this.controls(true);this.$('body').hidden=true;this.$('error').hidden=true;this.abort=new AbortController();void this.warmPDF();
     try{
       this.$('status').textContent='Читаем состав модели…';await new Promise(r=>setTimeout(r,0));
       let manual=[];
@@ -1850,6 +2224,7 @@ export class ProjectDocuments{
       if(this.cuttingRequested()&&this.includedCuttingMaterials().length){
         if(options.cutting.labels&&options.cutting.labelFormat.content!=='info'){
           generationOptions.sourceSha256=await this.modelSource.getSourceSha256();
+          generationOptions.productionQr=this.context?.productionQr;
           if(cancelled())return;
         }
         this.$('status').textContent='Рассчитываем карты раскроя…';
@@ -1864,22 +2239,26 @@ export class ProjectDocuments{
       if(options.pack==='general')files=await generateDocumentBundle(this.report,generationOptions);
       if(options.pack==='cutting')files=await generateStandaloneCuttingFiles(this.report,generationOptions);
       if(!files){
-        const title=options.pack==='parts'&&options.partDrawing.axes==='length'?PACKS['parts-length'].title:PACKS[options.pack].title;
-        files=[{id:options.pack,title,pages:await generateDocuments(this.report,generationOptions)}];
+        const title=documentLabel(options.pack==='parts'&&options.partDrawing.axes==='length'?PACKS['parts-length'].title:PACKS[options.pack].title);
+        const pages=await generateDocuments(this.report,generationOptions);
+        if(options.pack==='assembly-classic'&&!pages.length)throw Error(documentLabel('В модели нет деталей для сборочных чертежей.'));
+        files=[{id:options.pack,title,pages}];
       }
       if(options.pack==='parts'&&options.partDrawing.axes!=='length'&&options.partDrawing.includeLengthPDF&&!cancelled()){
         const pages=await generateDocuments(this.report,{...generationOptions,pack:'parts-length',allowEmptyParts:true});
-        if(pages.length)files.push({id:'parts-length',title:PACKS['parts-length'].title,pages});
+        if(pages.length)files.push({id:'parts-length',title:documentLabel(PACKS['parts-length'].title),pages});
       }
       if(FULL_PACKS.includes(options.pack)&&!cancelled()){
         const {documentCoverPage}=await import('./document-cover.js');
         const cover=await documentCoverPage(this.optionsReport,this.coverSettings(),{cancelled});
-        if(cover)files.unshift({id:'cover',title:'Титульный лист',archivePath:'00_Титульный лист.pdf',pages:[cover]});
+        if(cover)files.unshift({id:'cover',title:documentLabel('Титульный лист'),archivePath:documentLabel('00_Титульный лист.pdf'),pages:[cover]});
       }
-      if(cancelled())return;this.files=files;this.workbookData=production?.orderData??register?.workbookData??null;
+      if(cancelled())return;
+      this.assemblyEditor.prepare(files,this.assemblyEditKey());
+      this.files=files;this.workbookData=production?.orderData??register?.workbookData??null;
       this.$('file').innerHTML=files.map((file,i)=>`<option value="${i}">${escapeText(file.title)} · ${file.pages.length} л.</option>`).join('');this.$('file-field').hidden=files.length<2;
       if(options.pack==='cutting')this.$('pdf').textContent=files.length>1||files.some(file=>file.attachments?.length)?'Скачать раскрой (ZIP)':'Скачать PDF';
-      this.selectFile(0);this.$('body').hidden=false;this.$('intro').textContent=options.pack==='production'?'Производственный комплект: ведомости Excel, спецификация, сборочные чертежи, присадка и карты по материалам. Файлы в ZIP разложены по папкам «01_Ведомости», «02_Раскрой» и «03_Чертежи».':this.$('intro').textContent;this.$('status').textContent=this.workbookData?`Готово: ${files.length} PDF и ведомости Excel. Файлы будут собраны по папкам в ZIP.`:`Готово: ${files.length} PDF, ${files.reduce((sum,file)=>sum+file.pages.length,0)} листов. Выберите документ для просмотра или скачайте весь комплект.`;
+      this.selectFile(0);this.$('body').hidden=false;this.$('intro').textContent=options.pack==='production'?'Ведомости материалов и фасадов Excel, спецификация, сборочные чертежи и присадка деталей.':this.$('intro').textContent;this.$('status').textContent=this.workbookData?`Готово: ${files.filter(file=>file.includePDFInArchive!==false).length} PDF и ведомости Excel. Файлы будут собраны по папкам в ZIP.`:`Готово: ${files.length} PDF, ${files.reduce((sum,file)=>sum+file.pages.length,0)} листов. Выберите документ для просмотра или скачайте весь комплект.`;
       if(moduleSheet){
         const fileIndex=files.findIndex(file=>file.pages.some(page=>page.assemblyModuleSheet&&page.moduleNumber===moduleSheet));
         if(fileIndex>=0){
@@ -1909,26 +2288,90 @@ export class ProjectDocuments{
     if(!map||!navigation.getBoundingClientRect)return;
     this.dialog.scrollTop+=map.getBoundingClientRect().top-navigation.getBoundingClientRect().bottom-12;
   }
-  selectFile(index){if(!this.files?.length)return;this.fileIndex=Math.max(0,Math.min(this.files.length-1,index));this.$('file').value=String(this.fileIndex);this.pages=this.files[this.fileIndex].pages;this.$('page').innerHTML=this.pages.map((p,i)=>`<option value="${i}">${i+1}. ${escapeText(p.title)}</option>`).join('');this.$('list').innerHTML=this.pages.map((p,i)=>`<button type="button" data-page="${i}"><span>${i+1}</span>${escapeText(p.title)}</button>`).join('');this.select(0);}
-  select(index){if(!this.pages.length)return;this.index=Math.max(0,Math.min(this.pages.length-1,index));this.$('sheet').innerHTML=documentPageSVG(this.pages[this.index]);this.$('page').value=String(this.index);this.$('count').textContent=`${this.index+1} / ${this.pages.length}`;this.$('prev').disabled=this.index===0;this.$('next').disabled=this.index===this.pages.length-1;for(const b of this.$('list').children)b.setAttribute('aria-current',Number(b.dataset.page)===this.index?'page':'false');this.$('paper').scrollTo(0,0);
+  selectedDocumentPages(file){return this.sheetSelection.pages(file,this.assemblySheetSelectionKey());}
+  canDownloadDocuments(){
+    return this.pages.length>0&&(!!this.workbookData||this.files.some(file=>file.attachments?.length||this.selectedDocumentPages(file).length));
+  }
+  updateSheetSelection(){
+    const flags=this.sheetSelection.flags(this.files[this.fileIndex],this.assemblySheetSelectionKey());
+    const toggle=this.$('sheet-list-toggle');
+    this.$('sheet-actions').hidden=toggle.hidden=!flags;
+    this.$('pdf').disabled=!!this.busy||!this.canDownloadDocuments();
+    if(!flags)return;
+    const count=flags.filter(Boolean).length,all=this.$('sheet-all');
+    all.checked=count===flags.length;
+    all.indeterminate=count>0&&count<flags.length;
+    all.disabled=!!this.busy;
+    this.$('sheet-count').textContent=documentLabel('В PDF')+' '+count+' / '+flags.length;
+    this.$('sheet-count-mobile').textContent=count+' / '+flags.length;
+    for(const input of this.$('list').querySelectorAll('[data-sheet-include]')){
+      input.checked=flags[Number(input.dataset.sheetInclude)];
+      input.disabled=!!this.busy;
+    }
+  }
+  changeSheetSelection(index,included){
+    if(this.busy||!this.sheetSelection.setIncluded(this.files[this.fileIndex],this.assemblySheetSelectionKey(),index,included))return;
+    const workbookData=this.workbookData;
+    this.clearPDF();
+    this.workbookData=workbookData;
+    this.$('status').textContent='';
+    this.packageSession.clearDrawingOutputs?.();
+    this.updateSheetSelection();
+  }
+  selectFile(index){
+    if(!this.files?.length)return;
+    this.fileIndex=Math.max(0,Math.min(this.files.length-1,index));
+    this.$('file').value=String(this.fileIndex);
+    const file=this.files[this.fileIndex],selectable=!!this.sheetSelection.keys(file);
+    this.pages=file.pages;
+    this.$('page').innerHTML=this.pages.map((p,i)=>`<option value="${i}">${i+1}. ${escapeText(p.title)}</option>`).join('');
+    this.$('list').innerHTML=this.pages.map((p,i)=>{
+      const title=escapeText(p.title),button=`<button type="button" data-page="${i}"><span>${i+1}</span>${title}</button>`;
+      if(!selectable)return button;
+      const label=escapeText(documentLabel('Включить в PDF')+' — '+p.title);
+      return `<div class="documents-sheet-row">${button}<label class="documents-sheet-include"><input type="checkbox" data-sheet-include="${i}" aria-label="${label}" title="${label}"></label></div>`;
+    }).join('');
+    this.$('sheet-list-toggle').setAttribute('aria-expanded','false');
+    this.select(0);
+    this.updateSheetSelection();
+  }
+  clearSheetPreview(){this.assemblyEditor.setPage(null);this.sheetViewport.setPage(null);}
+  select(index){if(!this.pages.length)return;this.index=Math.max(0,Math.min(this.pages.length-1,index));this.sheetViewport.setPage(this.pages[this.index]);this.assemblyEditor.setPage(this.pages[this.index]);this.$('page').value=String(this.index);this.$('count').textContent=`${this.index+1} / ${this.pages.length}`;this.$('prev').disabled=this.index===0;this.$('next').disabled=this.index===this.pages.length-1;for(const b of this.$('list').querySelectorAll('[data-page]'))b.setAttribute('aria-current',Number(b.dataset.page)===this.index?'page':'false');this.$('paper').scrollTo(0,0);
     const activePage=this.pages[this.index];
-    this.$('page-separate-field').hidden=!activePage.assemblyModuleSheet;
+    this.$('page-separate-field').hidden=!activePage.assemblyModuleSheet||activePage.assemblyClassicSheet===true;
     this.$('page-separate').checked=activePage.assemblySpecificationsSeparate===true;
   }
-  async download(){if(this.busy||!this.pages.length)return;if(this.pdfURL){this.$('save').click();return;}const generation=this.generation,cancelled=()=>generation!==this.generation||!this.dialog.open;this.controls(true);this.$('error').hidden=true;
+  async printSheet(){
+    const page=this.pages[this.index];
+    if(this.busy||!page)return;
+    try{await printDocumentSheet(page,{filename:documentPDFFileName(this.source.title,page.title),printLabel:this.$('print-sheet').textContent});}
+    catch(error){this.$('error').textContent=error.message;this.$('error').hidden=false;}
+  }
+  async download(){if(this.busy||!this.canDownloadDocuments())return;if(this.pdfURL){this.$('save').click();return;}const generation=this.generation,cancelled=()=>generation!==this.generation||!this.dialog.open;this.controls(true);this.$('error').hidden=true;
     try{const {documentPDF}=await import('./document-pdf.js');const outputs=[];
-      for(const [index,file] of this.files.entries()){let output=this.pdfOutputs[index];if(!output){const blob=await documentPDF(file.pages,this.source.title+' · '+file.title,{cancelled,onProgress:t=>{this.$('status').textContent=file.title+' · '+t;}});if(cancelled())return;output=this.publishPDF(file,blob,index);}outputs.push(output);}
+      for(const [index,file] of this.files.entries()){
+        const pages=this.selectedDocumentPages(file);
+        if(!pages.length)continue;
+        let output=this.pdfOutputs[index];
+        if(!output){
+          const blob=await documentPDF(pages,this.source.title+' · '+file.title,{cancelled,onProgress:t=>{this.$('status').textContent=file.title+' · '+t;}});
+          if(cancelled())return;
+          output=this.publishPDF(file,blob,index);
+        }
+        if(file.includePDFInArchive!==false)outputs.push(output);
+      }
       if(!this.attachmentOutputs.length){
         this.attachmentOutputs=this.files.flatMap(file=>file.attachments||[]).map(attachment=>this.publishOutput(attachment));
       }
       outputs.push(...this.attachmentOutputs);
       if(this.workbookData){
-        if(!this.workbookOutputs?.length){this.$('status').textContent='Готовим ведомости Excel…';const {documentOrderWorkbooks}=await import('./document-order-workbooks.js');const workbooks=await documentOrderWorkbooks(this.workbookData,{cancelled});if(cancelled())return;this.workbookOutputs=workbooks.map(file=>this.publishOutput({...file,archivePath:'01_Ведомости/'+file.name}));}
+        if(!this.workbookOutputs?.length){this.$('status').textContent='Готовим ведомости Excel…';const {documentOrderWorkbooks}=await import('./document-order-workbooks.js');const workbooks=await documentOrderWorkbooks(this.workbookData,{cancelled});if(cancelled())return;this.workbookOutputs=workbooks.map(file=>this.publishOutput({...file,archivePath:documentLabel('01_Ведомости')+'/'+file.name}));}
         outputs.push(...this.workbookOutputs);
       }
       this.packageSession.remember(outputs);
-      const archive=outputs.length>1?await documentArchive(outputs,{cancelled,paths:outputs.some(output=>output.archivePath)}):outputs[0]?.blob;if(cancelled()||!archive)return;
-      this.pdfURL=URL.createObjectURL(archive);const a=this.$('save');a.href=this.pdfURL;a.download=outputs.length>1?documentFileName(this.source.title+(this.pack()==='cutting'?'-карты-раскроя':'-комплект-документов'))+'.zip':outputs[0].name;a.textContent=outputs.length>1?'Скачать готовый ZIP':'Скачать готовый PDF';a.hidden=false;this.$('pdf').hidden=true;a.click();this.$('status').textContent=outputs.length>1?`Готово: ${outputs.length} файлов в ZIP. Каждый файл доступен для скачивания отдельно.`:'PDF готов. Если загрузка не началась, нажмите «Скачать готовый PDF».';
+      const zip=outputs.length>1||!!this.workbookData;
+      const archive=zip?await documentArchive(outputs,{cancelled,paths:outputs.some(output=>output.archivePath)}):outputs[0]?.blob;if(cancelled()||!archive)return;
+      this.pdfURL=URL.createObjectURL(archive);const a=this.$('save');a.href=this.pdfURL;a.download=zip?documentFileName(this.source.title+documentLabel(this.pack()==='cutting'?'-карты-раскроя':'-комплект-документов'))+'.zip':outputs[0].name;a.textContent=zip?'Скачать готовый ZIP':'Скачать готовый PDF';a.hidden=false;this.$('pdf').hidden=true;a.click();this.$('status').textContent=zip?`Готово: ${outputs.length} файлов в ZIP. Каждый файл доступен для скачивания отдельно.`:'PDF готов. Если загрузка не началась, нажмите «Скачать готовый PDF».';
 
     }catch(e){if(!cancelled()){this.$('error').hidden=false;this.$('error').textContent=e.message;}}
     finally{if(!cancelled())this.controls(false);}

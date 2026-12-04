@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="same-origin">
+  <meta name="theme-color" content="#f6f7f1">
+  <title>Скрипты для БАЗИС — МЕБЕЛЬ VIEW</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./payment-base.css"><link rel="stylesheet" href="./script-shop.css?v=20261203-upload-script">
+  <script type="module" src="./script-shop.js?v=20261203-upload-script"></script>
+</head>
+<body>
+  <header><div class="wrap top">
+    <a class="brand" href="./app.html#library"><img alt="" src="/favicon.svg" width="32" height="32"><span>МЕБЕЛЬ <span>VIEW</span></span></a>
+    <a class="back" href="./app.html#library"><span aria-hidden="true">←</span> В библиотеку</a>
+  </div></header>
+  <main class="wrap">
+    <h1>Скрипты для БАЗИС</h1>
+    <p id="shop-intro" class="intro" hidden>С годовой подпиской весь каталог и новые скрипты доступны без доплаты в течение оплаченного года. С пожизненным доступом — бессрочно. Любой скрипт можно купить отдельно.</p>
+    <p id="shop-status" role="status">Загружаем каталог…</p>
+    <div class="status-actions"><button id="shop-refresh" type="button" hidden>Проверить ещё раз</button><a id="shop-signin" href="./app.html?returnTo=%2Fscript-shop.html#login" hidden>Войти в аккаунт</a></div>
+    <p id="shop-terms" class="shop-terms" hidden>При покупке для личных нужд исправный скрипт можно вернуть в течение семи дней после дня покупки. <a href="./terms.html#script-returns">Возврат и обмен</a> · <a href="./terms.html#bazis-scripts">Условия доступа к скриптам</a> · <a href="mailto:h4appy.shuranov@yandex.ru">Уточнить совместимость</a></p>
+    <ul id="script-products" aria-label="Каталог скриптов">
+      <li id="bazis-publish-card">
+        <p class="file-kind">Бесплатный скрипт · v1.1.4</p>
+        <h2>Загрузка модели из БАЗИС</h2>
+        <p class="script-purpose">Отправляет модель и доступные текстуры из БАЗИС-Мебельщика в МЕБЕЛЬ VIEW.</p>
+        <button id="bazis-publish-open" class="primary" type="button">Скачать и настроить</button>
+      </li>
+    </ul>
+    <dialog id="bazis-publish-dialog" class="publish-dialog" aria-labelledby="bazis-publish-title">
+    <h2 id="bazis-publish-title">Загрузка из БАЗИСа</h2>
+    <p>Скачайте скрипт для Windows и запустите его в БАЗИС-Мебельщике с открытой моделью. При первом запуске вставьте ключ из этого окна.</p>
+    <p>На бесплатном тарифе добавление новой модели через скрипт расходует одну загрузку. Обновление того же проекта сохраняет остаток.</p>
+    <p>Скрипт загрузит модель и доступные текстуры. Повторный запуск для того же локального файла обновит проект в библиотеке.</p>
+    <a class="primary" href="/downloads/mebelview-bazis-publish.js?v=1.1.4" download="mebelview-bazis-publish-v1.1.4.js">Скачать скрипт</a>
+    <p id="bazis-publish-status" role="status"></p>
+    <div id="bazis-publish-secret" hidden>
+      <label class="form-field" for="bazis-publish-key">Ключ загрузки<input id="bazis-publish-key" readonly spellcheck="false" autocomplete="off"></label>
+      <button type="button" id="bazis-publish-copy">Скопировать ключ</button>
+      <p>Ключ показывается один раз. Используйте его только на своих компьютерах.</p>
+    </div>
+    <p id="bazis-publish-error" class="form-error" role="alert" hidden></p>
+    <a id="bazis-publish-signin" href="./app.html?returnTo=%2Fscript-shop.html#login" hidden>Войти в аккаунт</a>
+    <div class="publish-actions">
+      <button type="button" id="bazis-publish-close">Закрыть</button>
+      <button type="button" id="bazis-publish-revoke" hidden>Отозвать ключ</button>
+      <button type="button" class="primary" id="bazis-publish-generate" disabled>Создать ключ</button>
+    </div>
+  </dialog>
+    <noscript>Для просмотра покупок и скачивания скриптов включите JavaScript.</noscript>
+  </main>
+  <footer class="wrap"><a id="shop-subscription" href="./subscription.html" hidden>Тариф и оплата</a><a href="./terms.html">Условия использования</a><a href="./legal.html">Контакты и реквизиты</a></footer>
+</body>
+</html>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f6f7f5"><title>Вход — МЕБЕЛЬ VIEW</title>
-  <script id="shared-startup">if (/^#share\/[a-f0-9]{64}$/.test(location.hash)) { document.documentElement.dataset.startingShare = ''; document.title = 'Загружаем модель — МЕБЕЛЬ VIEW'; } else if (/^#library(?:\/(?:b3d|pro100))?$/.test(location.hash)) { document.documentElement.dataset.startingLibrary = ''; document.title = 'Библиотека — МЕБЕЛЬ VIEW'; }</script>
+  <script id="shared-startup">if (/^#share\/[a-f0-9]{64}$/.test(location.hash)) { document.documentElement.dataset.startingShare = ''; document.title = 'Загружаем модель — МЕБЕЛЬ VIEW'; } else if (/^#library(?:\/(?:b3d|pro100|sketch))?$/.test(location.hash)) { document.documentElement.dataset.startingLibrary = ''; document.title = 'Библиотека — МЕБЕЛЬ VIEW'; }</script>
   <meta name="description" content="Откройте B3D из БАЗИС или STO из PRO100 в браузере и покажите мебель клиенту по ссылке. Библиотека моделей на компьютере и телефоне с сохранением исходного формата.">
   <meta id="page-robots" name="robots" content="noindex,nofollow"><link rel="canonical" href="https://mebelview.ru/">
   <meta property="og:type" content="website"><meta property="og:locale" content="ru_RU"><meta property="og:site_name" content="МЕБЕЛЬ VIEW"><meta property="og:url" content="https://mebelview.ru/">
@@ -13,46 +13,59 @@
   <link rel="stylesheet" href="./panel-visibility.css">
   <link rel="stylesheet" href="./loading-progress.css">
   <link rel="stylesheet" href="./cutting-part-picker.css">
-  <link rel="stylesheet" href="./viewer-annotations.css?v=20261118-workshop">
+  <link rel="stylesheet" href="./viewer-annotations.css?v=20261202-viewer-heading">
   <link rel="stylesheet" href="./viewer-part-search.css">
-  <link rel="stylesheet" href="./model-analysis.css?v=20261124-edges">
+  <link rel="stylesheet" href="./model-analysis.css?v=20261125-inspection-fields">
   <link rel="stylesheet" href="./production.css">
   <link rel="stylesheet" href="./drawing.css?v=20261113-part-drawing-tabs">
   <link rel="stylesheet" href="./drawing-svg.css">
   <link rel="stylesheet" href="./assembly.css?v=20261124-locator">
-<link rel="stylesheet" href="./document.css?v=20261119-assembly-projections">
+<link rel="stylesheet" href="./document.css?v=20261204-cnc-top-left">
 <link rel="stylesheet" href="./document-package.css?v=20261114-document-detail">
-<link rel="stylesheet" href="./document-cutting-workspace.css?v=20261118-workshop">
+<link rel="stylesheet" href="./cnc-workspace.css?v=20261205-cnc-workspace">
+<link rel="stylesheet" href="./document-cutting-workspace.css?v=20261130-workshop">
 <link rel="stylesheet" href="./document-cutting-stock-ui.css?v=20261113-cutting-editor">
   <script type="importmap">
     {"imports":{
       "three":"./vendor/three.module.js",
       "three-bvh-csg/src/index.js":"./vendor/csg.js",
       "./viewer-loader.js":"./viewer-loader.js?v=20261112-notes",
-      "./app.js":"./app.js?v=20261125-native-positions",
+      "./app.js":"./app.js?v=20261129-cutting-workspace",
+      "./model-tree.js":"./model-tree.js?v=20261127-facade-hide",
+      "./animation-ui.js":"./animation-ui.js?v=20261126-block-gesture",
+      "./animation-data.js":"./animation-data.js?v=20261127-facade-hide",
       "./viewer-shortcuts.js":"./viewer-shortcuts.js?v=20261122-clear-selection",
-      "./viewer-shortcuts-ui.js":"./viewer-shortcuts-ui.js?v=20261122-clear-selection",
-      "./label-scanner.js":"./label-scanner.js?v=20261121-qr-stickers",
+      "./viewer-shortcuts-ui.js":"./viewer-shortcuts-ui.js?v=20261126-block-gesture",
+      "./label-scanner.js":"./label-scanner.js?v=20261201-production-qr",
       "./panel-visibility.js":"./panel-visibility.js?v=20261114-share-no-drawings",
-      "./model-analysis-ui.js":"./model-analysis-ui.js?v=20261125-persistent-edge-highlight",
+      "./model-analysis-ui.js":"./model-analysis-ui.js?v=20261125-inspection-fields",
       "./viewer-part-search.js":"./viewer-part-search.js?v=20261125-native-positions",
-      "./part-identity.js":"./part-identity.js?v=20261114-document-detail",
-      "./document-module-projections.js":"./document-module-projections.js?v=20261119-assembly-projections",
+      "./part-identity.js":"./part-identity.js?v=20261125-workshop-controls",
+      "./document-module-projections.js":"./document-module-projections.js?v=20261202-drawing-dimension-editor",
       "./model-auto-dimensions.js":"./model-auto-dimensions.js?v=20261119-assembly-projections",
       "./document-source-dimensions.js":"./document-source-dimensions.js?v=20261119-assembly-projections",
-      "./document-technical-pages.js":"./document-technical-pages.js?v=20261119-assembly-projections",
-      "./document-production-assembly.js":"./document-production-assembly.js?v=20261124-exploded-locator",
-      "./document-production-assembly-layout.js":"./document-production-assembly-layout.js?v=20261125-native-positions",
-      "./document-cover.js":"./document-cover.js?v=20261118-cover-orbit-dimensions",
+      "./document-technical-pages.js":"./document-technical-pages.js?v=20261204-assembly-sheet-options",
+      "./document-production-assembly.js":"./document-production-assembly.js?v=20261204-assembly-sheet-options",
+      "./document-classic-assembly-sheet.js":"./document-classic-assembly-sheet.js?v=20261204-assembly-sheet-options",
+      "./document-classic-elevations.js":"./document-classic-elevations.js?v=20261204-assembly-sheet-options",
+      "./document-classic-overview.js":"./document-classic-overview.js?v=20261202-drawing-dimension-editor",
+      "./document-classic-positions.js":"./document-classic-positions.js?v=20261127-workshop-assembly-layout",
+      "./document-shelf-clearances.js":"./document-shelf-clearances.js?v=20261127-workshop-assembly-layout",
+      "./document-dimension-layout.js":"./document-dimension-layout.js?v=20261127-workshop-assembly-layout",
+      "./document-locale-en.js":"./document-locale-en.js?v=20261204-assembly-sheet-options",
+      "./document-hinge-cups.js":"./document-hinge-cups.js?v=20261127-assembly-hinge-heights",
+      "./document-hinge-dimensions.js":"./document-hinge-dimensions.js?v=20261127-assembly-hinge-heights",
+      "./document-production-assembly-layout.js":"./document-production-assembly-layout.js?v=20261204-assembly-sheet-options",
+      "./document-cover.js":"./document-cover.js?v=20261125-account-languages",
       "./document-cover-ui.js":"./document-cover-ui.js?v=20261118-cover-orbit-dimensions",
-      "./document-package-session.js":"./document-package-session.js?v=20261124-material-sheets",
-      "./document-order-workbooks.js":"./document-order-workbooks.js?v=20261125-document-audit",
-      "./document-register-groups.js":"./document-register-groups.js?v=20261119-register-sheets",
+      "./document-package-session.js":"./document-package-session.js?v=20261202-drawing-dimension-editor",
+      "./document-order-workbooks.js":"./document-order-workbooks.js?v=20261126-material-usage",
+      "./document-register-groups.js":"./document-register-groups.js?v=20261125-account-languages",
       "./document-frame-facades.js":"./document-frame-facades.js?v=20261125-native-positions",
       "./drawing-data.js":"./drawing-data.js?v=20261125-native-positions",
-      "./document-data.js":"./document-data.js?v=20261125-native-positions",
-      "./document-cutting-labels.js":"./document-cutting-labels.js?v=20261121-qr-stickers",
-      "./assembly-ui.js":"./assembly-ui.js?v=20261124-locator",
+      "./document-data.js":"./document-data.js?v=20261203-furniture-wall-folders",
+      "./document-cutting-labels.js":"./document-cutting-labels.js?v=20261125-account-languages",
+      "./assembly-ui.js":"./assembly-ui.js?v=20261125-account-languages",
       "./overall-ui.js":"./overall-ui.js?v=20261121-block-pack",
       "./assembly-label-layout.js":"./assembly-label-layout.js?v=20261124-locator",
       "./assembly-data.js":"./assembly-data.js?v=20261121-block-pack",
@@ -61,52 +74,67 @@
       "./download-progress.js":"./download-progress.js?v=20261121-model-compat",
       "./public-share-ui.js":"./public-share-ui.js?v=20261122-admin-share",
       "./document-cutting-contours.js":"./document-cutting-contours.js?v=20261125-cutting-sides",
-      "./document-cutting-groove-labels.js":"./document-cutting-groove-labels.js?v=20261113-cutting-labels",
-      "./document-cutting-groove-notes.js":"./document-cutting-groove-notes.js?v=20261113-cutting-labels",
+      "./document-cutting-groove-labels.js":"./document-cutting-groove-labels.js?v=20261125-account-languages",
+      "./document-cutting-groove-notes.js":"./document-cutting-groove-notes.js?v=20261125-account-languages",
       "./document-cutting-marks.js":"./document-cutting-marks.js?v=20261119-cutting-label-clearance",
       "./document-cutting-map-marks.js":"./document-cutting-map-marks.js?v=20261125-document-audit",
-      "./document-bundle.js":"./document-bundle.js?v=20261114-document-detail",
+      "./document-launcher.js":"./document-launcher.js?v=20261129-nesting",
+      "./document-bundle.js":"./document-bundle.js?v=20261129-nesting",
       "./document-cutting-orientation.js":"./document-cutting-orientation.js?v=20261114-cutting-left-origin",
-      "./document-cutting-data.js":"./document-cutting-data.js?v=20261125-cutting-sides",
-      "./document-curved-blank.js":"./document-curved-blank.js?v=20261119-grain-blank-diagnostics",
+      "./document-cutting-data.js":"./document-cutting-data.js?v=20261202-facade-edges",
+      "./document-edge-allowance.js":"./document-edge-allowance.js?v=20261202-facade-edges",
+      "./document-curved-blank.js":"./document-curved-blank.js?v=20261126-bazis-edges",
       "./document-cutting-grain-layout.js":"./document-cutting-grain-layout.js?v=20261118-workshop",
       "./document-cutting-grain-grid.js":"./document-cutting-grain-grid.js?v=20261118-workshop",
-      "./mobile-ui.js":"./mobile-ui.js?v=20261121-block-pack",
+      "./mobile-ui.js":"./mobile-ui.js?v=20261129-nesting",
       "./ruler-ui.js":"./ruler-ui.js?v=20261118-workshop",
       "./ruler-orthogonal.js":"./ruler-orthogonal.js?v=20261118-workshop",
-      "./document-cutting-editor.js":"./document-cutting-editor.js?v=20261125-document-audit",
-      "./document-cutting-session.js":"./document-cutting-session.js?v=20261124-material-sheets",
-      "./document-cutting-workspace.js":"./document-cutting-workspace.js?v=20261119-editor-calculate",
-      "./document-cutting-output.js":"./document-cutting-output.js?v=20261125-cutting-sides",
+      "./document-cutting-editor.js":"./document-cutting-editor.js?v=20261203-cutting-rotation",
+      "./document-cutting-session.js":"./document-cutting-session.js?v=20261204-cnc-top-left",
+      "./document-cutting-workspace.js":"./document-cutting-workspace.js?v=20261203-cutting-rotation",
+      "./document-cutting-output.js":"./document-cutting-output.js?v=20261127-workshop-assembly-layout",
       "./document-edge-inventory.js":"./document-edge-inventory.js?v=20261114-cutting-jointing-tape",
-      "./document-production-order-data.js":"./document-production-order-data.js?v=20261125-native-positions",
-      "./document-settings-template.js":"./document-settings-template.js?v=20261125-cutout-labels",
-      "./document-drawing.js":"./document-drawing.js?v=20261119-assembly-projections",
-      "./document-technical-generate.js":"./document-technical-generate.js?v=20261124-exploded-locator",
-      "./document-procurement-pages.js":"./document-procurement-pages.js?v=20261114-cutting-jointing-tape",
-      "./document-generate.js":"./document-generate.js?v=20261116-document-package",
-      "./document-step-assembly.js":"./document-step-assembly.js?v=20261114-document-detail",
-      "./document-part-pages.js":"./document-part-pages.js?v=20261125-cutout-labels",
-      "./document-production-part-pages.js":"./document-production-part-pages.js?v=20261125-cutout-labels",
-      "./document-pages.js":"./document-pages.js?v=20261113-cutting-labels",
-      "./document-pdf.js":"./document-pdf.js?v=20261113-document-tabs",
-      "./document-production-pages.js":"./document-production-pages.js?v=20261125-document-audit",
-      "./document-production-bundle.js":"./document-production-bundle.js?v=20261114-document-detail",
-      "./document-production-cutting-files.js":"./document-production-cutting-files.js?v=20261125-native-positions",
-      "./document-production-cutting-pages.js":"./document-production-cutting-pages.js?v=20261125-cutting-sides",
-      "./document-supplement-pages.js":"./document-supplement-pages.js?v=20261125-document-audit",
-      "./document-model-locator.js":"./document-model-locator.js?v=20261124-exploded-locator",
-      "./document-production-drawing-pages.js":"./document-production-drawing-pages.js?v=20261116-document-package",
-      "./document-sketchcut-pages.js":"./document-sketchcut-pages.js?v=20261125-document-audit",
-      "./drawing-ui.js":"./drawing-ui.js?v=20261125-native-positions",
+      "./document-production-order-data.js":"./document-production-order-data.js?v=20261126-bazis-edges",
+      "./document-settings-template.js":"./document-settings-template.js?v=20261204-assembly-sheet-options",
+      "./document-drawing.js":"./document-drawing.js?v=20261204-assembly-sheet-options",
+      "./document-technical-generate.js":"./document-technical-generate.js?v=20261202-drawing-dimension-editor",
+      "./document-procurement-pages.js":"./document-procurement-pages.js?v=20261125-account-languages",
+      "./document-generate.js":"./document-generate.js?v=20261129-nesting",
+      "./document-step-assembly.js":"./document-step-assembly.js?v=20261202-drawing-dimension-editor",
+      "./document-part-pages.js":"./document-part-pages.js?v=20261202-drawing-dimension-editor",
+      "./document-production-part-pages.js":"./document-production-part-pages.js?v=20261202-drawing-dimension-editor",
+      "./document-pages.js":"./document-pages.js?v=20261202-assembly-sheet-zoom",
+      "./document-render.js":"./document-render.js?v=20261202-assembly-sheet-zoom",
+      "./document-sheet-viewport.js":"./document-sheet-viewport.js?v=20261202-drawing-dimension-editor",
+      "./document-sheet-selection.js":"./document-sheet-selection.js?v=20261202-sheet-selection",
+      "./document-assembly-dimension-ui.js":"./document-assembly-dimension-ui.js?v=20261202-drawing-dimension-editor",
+      "./document-assembly-dimension-edits.js":"./document-assembly-dimension-edits.js?v=20261202-drawing-dimension-editor",
+      "./document-assembly-snap.js":"./document-assembly-snap.js?v=20261202-drawing-dimension-editor",
+      "./document-part-dimension-edits.js":"./document-part-dimension-edits.js?v=20261202-drawing-dimension-editor",
+      "./document-pdf.js":"./document-pdf.js?v=20261125-account-languages",
+      "./document-production-pages.js":"./document-production-pages.js?v=20261125-account-languages",
+      "./document-production-bundle.js":"./document-production-bundle.js?v=20261129-nesting",
+      "./document-production-cutting-files.js":"./document-production-cutting-files.js?v=20261127-workshop-assembly-layout",
+      "./document-production-cutting-pages.js":"./document-production-cutting-pages.js?v=20261125-account-languages",
+      "./document-supplement-pages.js":"./document-supplement-pages.js?v=20261127-workshop-assembly-layout",
+      "./document-model-locator.js":"./document-model-locator.js?v=20261125-account-languages",
+      "./document-production-drawing-pages.js":"./document-production-drawing-pages.js?v=20261127-workshop-assembly-layout",
+      "./document-sketchcut-pages.js":"./document-sketchcut-pages.js?v=20261204-cnc-part-tooling",
+      "./drawing-ui.js":"./drawing-ui.js?v=20261201-fastener-dimensions",
       "./viewer-screenshot.js":"./viewer-screenshot.js?v=20261120-drawing-png",
-      "./drawing-svg.js":"./drawing-svg.js?v=20261125-pocket-section",
-      "./document-ui.js":"./document-ui.js?v=20261125-cutout-labels"
+      "./drawing-svg.js":"./drawing-svg.js?v=20261125-account-languages",
+      "./document-ui.js":"./document-ui.js?v=20261204-cnc-top-left",
+      "./cnc-workspace.js":"./cnc-workspace.js?v=20261205-cnc-workspace",
+      "./cnc-layout-editor.js":"./cnc-layout-editor.js?v=20261205-cnc-workspace",
+      "./cnc-layout-move.js":"./cnc-layout-move.js?v=20261204-cnc-part-tooling",
+      "./document-mounting-ordinates.js":"./document-mounting-ordinates.js?v=20261203-cutting-rotation",
+      "./room-names.js":"./room-names.js?v=20261204-cnc-top-left",
+      "./cutting-part-picker.js":"./cutting-part-picker.js?v=20261126-facade-selection"
     }}
   </script>
   <link rel="stylesheet" href="./animation.css">
   <link rel="stylesheet" href="./model-dimensions.css">
-  <link rel="stylesheet" href="./components.css?v=20261124-project-edges">
+  <link rel="stylesheet" href="./components.css?v=20261126-material-usage">
   <link rel="stylesheet" href="./overall.css">
   <link rel="stylesheet" href="./overall-svg.css">
   <link rel="stylesheet" href="./mobile.css?v=20261118-viewer-tool-menu">
@@ -115,6 +143,7 @@
   <link rel="stylesheet" href="./ar.css">
   <link rel="stylesheet" href="./approval.css">
   <link rel="stylesheet" href="./admin-user-stars.css">
+  <link rel="stylesheet" href="./admin-server-health.css">
   <link rel="stylesheet" href="./admin-subscription-summary.css">
   <link rel="stylesheet" href="./account-options.css">
   <link rel="stylesheet" href="./hardware-highlight.css">
@@ -122,10 +151,6 @@
   <link rel="stylesheet" href="./seo.css">
   <link rel="stylesheet" href="./texture-scale.css">
   <link rel="stylesheet" href="./ruler.css?v=20261118-workshop">
-  <link rel="stylesheet" href="./room-survey.css?v=20261112-stage">
-  <link rel="stylesheet" href="./room-survey-preview.css?v=20261112-stage">
-  <link rel="stylesheet" href="./room-survey-plan-editor.css">
-  <link rel="stylesheet" href="./room-survey-wall-editor.css">
 </head>
 <body>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
@@ -168,7 +193,7 @@
   <header class="header">
     <a href="#library" class="brand" aria-label="МЕБЕЛЬ VIEW — главная"><span class="brand-mark"><svg><use href="#i-cube"/></svg></span><span>МЕБЕЛЬ <b>VIEW</b></span><span class="beta">B3D · STO</span></a>
     <button id="mobile-menu-toggle" class="button secondary mobile-only" aria-expanded="false" aria-controls="account-nav"><svg aria-hidden="true"><use href="#i-menu"/></svg>Меню</button>
-    <div class="header-right" id="account-nav" hidden><nav class="account-actions" aria-label="Основное меню"><button class="button subtle" id="nav-library"><svg><use href="#i-back"/></svg><span>Библиотека</span></button><button class="button primary" id="open-file"><svg><use href="#i-upload"/></svg><span class="upload-button-label">Загрузить модель<small class="upload-balance" id="library-quota" hidden></small></span></button><a class="button secondary" id="script-shop-open" href="./script-shop.html" hidden>Скрипты для БАЗИС</a><button class="button secondary" id="group-open" hidden>Моя группа</button><button class="button secondary" id="admin-open" hidden>Админка</button></nav><div class="account-label account-profile"><span id="account-avatar"></span><span class="account-person"><span id="account-name"></span><small>Пользователь</small></span></div><button class="icon-button" id="logout" title="Выйти из аккаунта" aria-label="Выйти из аккаунта"><svg><use href="#i-out"/></svg><span class="mobile-only">Выйти</span></button></div>
+    <div class="header-right" id="account-nav" hidden><nav class="account-actions" aria-label="Основное меню"><button class="button subtle" id="nav-library"><svg><use href="#i-back"/></svg><span>Библиотека</span></button><button class="button primary" id="open-file"><svg><use href="#i-upload"/></svg><span class="upload-button-label" id="header-model-upload">Загрузить модель<small class="upload-balance" id="library-quota" hidden></small></span><span class="upload-button-label" id="header-sketch-upload" hidden>Загрузить эскиз<small class="upload-balance" id="header-sketch-quota" hidden></small></span></button><a class="button secondary" id="script-shop-open" href="./script-shop.html">Скрипты для БАЗИС</a><a class="button secondary" href="./subscription.html" id="subscription-manage" hidden>Тариф и оплата</a><button class="button secondary" id="group-open" hidden>Моя группа</button><button class="button secondary" id="admin-open" hidden>Админка</button></nav><a class="account-label account-profile" id="account-open" href="./account.html" aria-label="Личный кабинет"><span id="account-avatar"></span><span class="account-person"><span id="account-name"></span><small>Личный кабинет</small></span></a><button class="icon-button" id="logout" title="Выйти из аккаунта" aria-label="Выйти из аккаунта"><svg><use href="#i-out"/></svg><span class="mobile-only">Выйти</span></button></div>
     <div class="header-right public-header" id="public-actions" hidden><button id="public-add" class="button primary">Добавить проект в библиотеку</button><button id="public-download" class="button secondary" hidden>Скачать исходник</button><button id="public-login" class="button secondary">Войти</button></div><input type="file" id="file-input" accept=".b3d,.sto,.~sto" hidden>
   </header>
   <div id="boot-state" class="boot-state" role="status" hidden><div id="boot-spinner" class="spinner"></div><span id="boot-message">Загружаем модель…</span><span class="library-startup-label">Загружаем библиотеку…</span><div id="boot-actions" hidden><button id="share-retry" class="button secondary">Повторить</button> <a class="button secondary" href="./">На главную</a></div></div>
@@ -194,13 +219,22 @@
   <main id="library-page" class="library-page" hidden>
     <div class="library-intro">
       <div class="library-summary"><div><span class="eyebrow" id="account-role">ЛИЧНОЕ ПРОСТРАНСТВО</span><h1>Ваша библиотека<span id="library-count" hidden></span></h1><p id="library-description">Все сохранённые модели в одном месте.</p></div>
-        <a class="button primary" href="./subscription.html" id="subscription-manage" hidden>Тариф и оплата</a>
+
       </div>
-      <div class="library-intro-actions"><a class="button primary" id="estimates-open" href="./estimates.html" hidden>Конструктор КП и смет</a><button class="button secondary" type="button" id="bazis-publish-open" hidden><svg aria-hidden="true"><use href="#i-upload"/></svg>Загрузка модели из БАЗИС <span class="bazis-publish-version">v1.1.4</span></button><a class="button secondary" id="converter-open" href="/converter/">Конвертер PRO100 → БАЗИС</a><a class="button secondary" href="./guide.html" target="_blank" rel="noopener"><svg><use href="#i-info"/></svg>Как подготовить модель<span aria-hidden="true">↗</span><span class="sr-only"> (в новой вкладке)</span></a><button class="button secondary" id="phone-open"><svg><use href="#i-phone"/></svg>Открыть с телефона</button></div></div>
-    <div class="library-format-tabs" role="tablist" aria-label="Разделы библиотеки"><button id="library-tab-b3d" role="tab" aria-selected="true" aria-controls="library-format-panel" tabindex="0">БАЗИС <span id="library-b3d-count" hidden></span></button><button id="library-tab-pro100" role="tab" aria-selected="false" aria-controls="library-format-panel" tabindex="-1">PRO100 <span id="library-pro100-count" hidden></span></button><button id="library-tab-surveys" role="tab" aria-selected="false" aria-controls="library-surveys-panel" tabindex="-1" hidden>Замеры</button></div>
+      <div class="library-intro-actions"><a class="button primary" id="estimates-open" href="./estimates.html" hidden>Конструктор КП и смет</a><a class="button secondary" id="converter-open" href="/converter/">Конвертер PRO100 → БАЗИС</a><a class="button secondary" href="./guide.html" target="_blank" rel="noopener"><svg><use href="#i-info"/></svg>Как подготовить модель<span aria-hidden="true">↗</span><span class="sr-only"> (в новой вкладке)</span></a><button class="button secondary" id="phone-open"><svg><use href="#i-phone"/></svg>Открыть с телефона</button></div></div>
+    <div class="library-format-tabs" role="tablist" aria-label="Разделы библиотеки"><button id="library-tab-b3d" role="tab" aria-selected="true" aria-controls="library-format-panel" tabindex="0">БАЗИС <span id="library-b3d-count" hidden></span></button><button id="library-tab-pro100" role="tab" aria-selected="false" aria-controls="library-format-panel" tabindex="-1">PRO100 <span id="library-pro100-count" hidden></span></button><button id="library-tab-sketch" role="tab" aria-selected="false" aria-controls="library-sketch-panel" tabindex="-1">Эскизы для согласования <span id="library-sketch-count" hidden></span></button></div>
     <p id="library-tab-status" class="sr-only" role="status" aria-live="polite"></p>
     <div id="library-format-panel" role="tabpanel" aria-labelledby="library-tab-b3d" tabindex="0">
-    <div class="library-toolbar"><label class="search-field"><svg><use href="#i-search"/></svg><input id="model-search" type="search" placeholder="Найти модель…" aria-label="Поиск моделей"></label><div class="library-storage" id="library-storage"></div><button class="text-button" id="refresh-library">Обновить</button></div>
+    <div class="library-toolbar"><label class="search-field"><svg><use href="#i-search"/></svg><input id="model-search" type="search" placeholder="Найти модель…" aria-label="Поиск моделей"></label><button class="button secondary" id="library-qr" type="button" aria-haspopup="dialog">Найти по QR</button><div class="library-storage" id="library-storage"></div><button class="text-button" id="refresh-library">Обновить</button></div>
+    <dialog id="model-order-dialog" class="app-dialog label-dialog" aria-labelledby="model-order-title">
+      <header class="label-heading"><h2 id="model-order-title">Номер заказа для QR</h2><button id="model-order-close" type="button" class="button secondary">Закрыть</button></header>
+      <form id="model-order-form" class="label-manual">
+        <label for="model-order">Номер заказа как на бирке</label>
+        <div class="label-actions"><input id="model-order" type="text" maxlength="80" autocomplete="off"><button id="model-order-save" type="submit" class="button primary">Сохранить</button></div>
+        <p class="label-privacy">Можно указать один номер для нескольких моделей. Пустое поле убирает привязку.</p>
+        <p id="model-order-status" class="label-status" role="status" hidden></p>
+      </form>
+    </dialog>
     <div class="library-folders" id="library-folders" hidden>
       <label for="library-folder-filter"><svg aria-hidden="true"><use href="#i-folder"/></svg>Папка</label>
       <select id="library-folder-filter"><option value="all">Все модели</option><option value="none">Без папки</option></select>
@@ -214,7 +248,14 @@
     <div id="folder-empty" class="folder-empty" hidden><p id="folder-empty-message"></p><button id="folder-show-all" class="button secondary" type="button">Показать все модели</button></div>
     <section id="model-grid" class="model-grid" aria-label="Загруженные модели"></section>
     </div>
-    <section id="library-surveys-panel" role="tabpanel" aria-labelledby="library-tab-surveys" hidden></section>
+    <section id="library-sketch-panel" role="tabpanel" aria-labelledby="library-tab-sketch" tabindex="0" hidden>
+      <div class="library-toolbar"><label class="search-field"><svg aria-hidden="true"><use href="#i-search"/></svg><input id="sketch-search" type="search" placeholder="Найти эскиз…" aria-label="Поиск эскизов"></label><a class="button secondary" href="/sketch/index.html#new">Новый эскиз</a><a class="button secondary" id="sketch-draft" href="/sketch/index.html#draft" hidden>Восстановить черновик</a><button class="text-button" id="sketch-refresh" type="button">Обновить</button></div>
+      <div id="sketch-loading" class="library-loading" role="status" hidden><span class="spinner" aria-hidden="true"></span>Загружаем эскизы…</div>
+      <div id="sketch-list-error" class="library-error" role="alert" hidden><p>Не удалось загрузить эскизы.</p><button id="sketch-retry" class="button secondary" type="button">Повторить</button></div>
+      <section id="sketch-empty" class="library-empty" hidden><div class="empty-icon"><svg aria-hidden="true"><use href="#i-cube"/></svg></div><h2>Здесь будут ваши эскизы</h2><p>Загрузите файл БАЗИС или PRO100, выберите модель из библиотеки или создайте пустой эскиз.</p><button id="sketch-empty-upload" class="button primary" type="button"><svg aria-hidden="true"><use href="#i-plus"/></svg>Загрузить эскиз</button></section>
+      <p id="sketch-no-results" class="no-results" hidden>Эскизы с таким названием не найдены.</p>
+      <section id="sketch-grid" class="model-grid" aria-label="Сохранённые эскизы"></section>
+    </section>
     <footer class="library-footer"><section class="site-contacts" data-site-contacts aria-label="Разработчик и сообщества МЕБЕЛЬ VIEW"></section><div class="library-footer-meta"><a href="./">О сервисе МЕБЕЛЬ VIEW</a><span><svg><use href="#i-lock"/></svg>Модели видны владельцу и выбранным им пользователям</span><span>МЕБЕЛЬ VIEW · библиотека моделей</span></div></footer>
   </main>
   <main class="workspace" id="workspace" hidden>
@@ -229,7 +270,7 @@
       </div>
       <button class="icon-button fullscreen" id="fullscreen" title="На весь экран" aria-label="На весь экран"><svg><use href="#i-full"/></svg></button>
       <div class="empty-state" id="empty-state"><div class="empty-icon"><svg><use href="#i-cube"/></svg></div><span class="eyebrow">МОДЕЛЬ В НОВОМ РАКУРСЕ</span><h1>Просто откройте.<br>И рассмотрите.</h1><p>Перетащите сюда B3D или STO<br>или выберите файл на компьютере.</p><button class="button primary" id="empty-open"><svg><use href="#i-plus"/></svg>Выбрать B3D или STO</button><button class="text-button" id="sample-open">Открыть вашу кухню →</button><span class="file-limit">B3D или STO · до 64 МБ</span></div>
-      <div class="loading" id="loading" role="status" hidden><div class="spinner"></div><strong>Открываем модель</strong><span id="loading-text">Читаем геометрию модели…</span><div id="model-loading-progress" class="model-loading-progress" hidden></div></div>
+      <div class="loading" id="loading" role="status" hidden><div class="spinner"></div><strong><span class="exact-loading-label">Открываем модель</span><span class="preview-loading-label">Предварительный вид</span></strong><span id="loading-text">Читаем геометрию модели…</span><div id="model-loading-progress" class="model-loading-progress" hidden></div></div>
       <div class="drop-overlay" id="drop-overlay" hidden><svg><use href="#i-upload"/></svg><strong>Отпустите файл здесь</strong><span>Один .b3d, .sto или .~sto, до 64 МБ</span></div>
       <div class="zoom-tools model-control" hidden>
         <button class="icon-button" id="zoom-in" aria-label="Приблизить" title="Приблизить"><svg><use href="#i-plus"/></svg></button><span></span>
@@ -281,6 +322,7 @@
       <div class="viewport-footer"><span><i></i> ТОЛЬКО ПРОСМОТР</span><span id="render-status">Готов к загрузке</span></div>
     </section>
     <aside class="sidebar">
+      <button id="material-usage-open" type="button" class="button secondary" aria-haspopup="dialog" hidden>Расход материалов</button>
       <details id="model-source-info" class="sidebar-section source-model-info" hidden><summary>Исходный проект PRO100</summary><p>Модель хранится и скачивается как STO. Доступны просмотр геометрии, ракурсы, рентген, скрытие деталей, линейка, группы, материалы и чертежи распознанных панелей.</p><p>Анимации БАЗИС, технологическая присадка и распознавание крепежа из STO пока не восстановлены. Сквозные геометрические вырезы сохранены и не обозначаются как операции сверления.</p></details>
       <section id="ruler-controls" class="sidebar-section ruler-controls model-control" hidden>
         <h3 id="ruler-heading">Расстояние между точками</h3>
@@ -313,7 +355,8 @@
       <section class="sidebar-section panel-area-controls model-control" hidden><h3>Площадь панелей</h3><button id="panel-area-start" class="button secondary" aria-pressed="false" disabled>Расчёт площади панелей</button><p id="panel-area-result" class="control-hint" role="status" aria-live="polite" hidden></p><div id="panel-area-list" hidden><label for="panel-area-part">Выбрать панель из списка</label><select id="panel-area-part"></select><button id="panel-area-add" class="button secondary">Выбрать / снять выбор</button></div><p class="control-hint">Выберите панели на модели. Площадь одной стороны: ширина × высота, без вычитания отверстий и вырезов.</p></section>
       <button id="components-open" class="button secondary components-open model-control" hidden disabled>Показать комплектующие</button>
       <section id="ar-controls" class="ar-controls model-control" hidden><button id="ar-open" class="button primary">Посмотреть в своей комнате</button><p>Мебель в масштабе 1:1 через камеру телефона.</p></section>
-      <button id="documents-open" class="button primary documents-open model-control" hidden disabled>Комплект документов</button>
+      <button id="documents-open" class="button primary documents-open" hidden disabled>Комплект документов</button>
+      <button id="documents-cutting-open" type="button" class="button primary documents-open" aria-haspopup="dialog" hidden disabled>Раскрой</button>
       <button id="documents-block-open" type="button" class="button secondary documents-open" aria-pressed="false" hidden disabled>Комплект документов на блок</button>
       <button id="overall-open" class="button secondary overall-open model-control" hidden disabled>Показать общий чертёж</button>
       <div id="assembly-controls" class="sidebar-section assembly-controls model-control" hidden><h3>Сборочный чертёж блока</h3><button id="assembly-pick-block" class="button secondary" aria-pressed="false">Выбрать блок на сцене</button><label for="assembly-block">Блок из структуры модели</label><select id="assembly-block"></select><button id="assembly-open" class="button secondary" disabled>Открыть чертёж блока</button></div>
@@ -334,7 +377,7 @@
       </div>
       <div class="sidebar-section"><h3>Отображение</h3><label class="toggle-row"><span>Рентген</span><input id="xray" type="checkbox" aria-describedby="xray-hint"><span class="switch" aria-hidden="true"></span></label><label class="toggle-row"><span>Тени</span><input id="shadows-visible" type="checkbox" checked><span class="switch" aria-hidden="true"></span></label><label class="toggle-row"><span>Подсветить крепёж</span><input id="hardware-highlight" type="checkbox" aria-describedby="hardware-highlight-legend"><span class="switch" aria-hidden="true"></span></label><div id="hardware-highlight-legend" class="hardware-legend" hidden></div><p id="xray-hint" class="control-hint" hidden>Чёрные линии — видимые, серые — за деталями. Контуры показаны без заливки.</p><label class="toggle-row"><span><svg><use href="#i-cube"/></svg>Контуры деталей</span><input id="edges" type="checkbox" checked><span class="switch" aria-hidden="true"></span></label><label class="toggle-row"><span><svg><use href="#i-grid"/></svg>Сетка основания</span><input id="grid" type="checkbox" checked><span class="switch" aria-hidden="true"></span></label></div>
       <div class="sidebar-section detail-controls"><label class="toggle-row"><span>Текстуры</span><input id="textures-visible" type="checkbox" checked><span class="switch" aria-hidden="true"></span></label><label class="toggle-row" id="dimensions-toggle" title="Размеры, сохранённые в файле БАЗИС"><span>Размеры из БАЗИСа</span><input id="dimensions-visible" type="checkbox" disabled><span class="switch" aria-hidden="true"></span></label><label class="toggle-row" id="auto-dimensions-toggle" title="Габариты модели и модулей, размеры секций и расстояния между полками"><span>Авторазмеры</span><input id="auto-dimensions-visible" type="checkbox" aria-description="Габариты модели и модулей, размеры секций и расстояния между полками" disabled><span class="switch" aria-hidden="true"></span></label><label class="toggle-row"><span>Вспомогательные объекты</span><input id="helpers-visible" type="checkbox"><span class="switch" aria-hidden="true"></span></label><button class="button secondary" id="update-model" hidden>Обновить модель</button><button class="button secondary" id="public-share-open" hidden>Поделиться ссылкой</button><button class="button secondary" id="edit-model-price" hidden>Указать стоимость</button><button class="button secondary" id="manage-access" hidden>Доступ к модели</button><button class="button secondary" id="manage-textures">Материалы и текстуры</button><span class="control-hint" id="texture-summary">Текстуры не загружены</span></div>
-      <div class="sidebar-section navigation"><h3>Управление</h3><div><svg><use href="#i-mouse"/></svg><span>Вращать модель</span><kbd>ЛКМ</kbd></div><div><svg><use href="#i-move"/></svg><span>Перемещать</span><kbd>ПКМ</kbd></div><div><svg><use href="#i-plus"/></svg><span>Приближать</span><kbd>Колесо</kbd></div><p class="touch-hint">На сенсорном экране: вращайте одним пальцем, перемещайте и масштабируйте двумя.</p></div>
+      <div class="sidebar-section navigation"><h3>Управление</h3><div><svg><use href="#i-mouse"/></svg><span>Вращать модель</span><kbd>ЛКМ</kbd></div><div><svg><use href="#i-move"/></svg><span>Перемещать</span><kbd>ПКМ</kbd></div><div><svg><use href="#i-plus"/></svg><span>Приближать</span><kbd>Колесо</kbd></div><p class="touch-hint">Вращайте модель одним пальцем, перемещайте и масштабируйте двумя. Двойной тап открывает ящик или дверцу с анимацией. Повторите жест, чтобы закрыть.</p></div>
       <details class="import-note" id="import-note"><summary><svg><use href="#i-info"/></svg>Особенности просмотра модели</summary><p>Текстуры из выбранной папки сохраняются вместе с проектом. Параметрический крепёж показывается по размерам и схеме отверстий; его форма может отличаться от изделия производителя.</p><p id="import-details">Совместимость проверяется на модели БАЗИС 2022.</p></details>
       <a class="button secondary project-guide" id="project-guide" href="./guide.html" target="_blank" rel="noopener"><svg><use href="#i-info"/></svg>Как подготовить модель<span aria-hidden="true">↗</span><span class="sr-only"> (в новой вкладке)</span></a>
       <section class="site-contacts" id="project-contacts" data-site-contacts aria-label="Разработчик и сообщества МЕБЕЛЬ VIEW"></section>
@@ -346,25 +389,6 @@
     </aside>
   </main>
   <div class="toast" id="toast" role="alert" hidden><svg><use href="#i-info"/></svg><span id="toast-text"></span><button class="icon-button" id="toast-close" aria-label="Закрыть сообщение"><svg><use href="#i-close"/></svg></button></div>
-    <dialog id="bazis-publish-dialog" class="app-dialog" aria-labelledby="bazis-publish-title">
-    <button id="bazis-publish-close" class="icon-button dialog-close" type="button" aria-label="Закрыть"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
-    <h2 id="bazis-publish-title">Загрузка из БАЗИСа</h2>
-    <p>Скачайте скрипт для Windows и запустите его в БАЗИС-Мебельщике с открытой моделью. При первом запуске вставьте ключ из этого окна.</p>
-    <p>На бесплатном тарифе добавление новой модели через скрипт расходует одну загрузку. Обновление того же проекта сохраняет остаток.</p>
-    <p>Скрипт загрузит модель и доступные текстуры. Повторный запуск для того же локального файла обновит проект в библиотеке.</p>
-    <a class="button secondary" href="/downloads/mebelview-bazis-publish.js?v=1.1.4" download="mebelview-bazis-publish-v1.1.4.js">Скачать скрипт</a>
-    <p id="bazis-publish-status" role="status"></p>
-    <div id="bazis-publish-secret" hidden>
-      <label class="form-field" for="bazis-publish-key">Ключ загрузки<input id="bazis-publish-key" readonly spellcheck="false" autocomplete="off"></label>
-      <button type="button" class="button secondary" id="bazis-publish-copy">Скопировать ключ</button>
-      <p>Ключ показывается один раз. Используйте его только на своих компьютерах.</p>
-    </div>
-    <p id="bazis-publish-error" class="form-error" role="alert" hidden></p>
-    <div class="dialog-actions">
-      <button type="button" class="button secondary" id="bazis-publish-revoke" hidden>Отозвать ключ</button>
-      <button type="button" class="button primary" id="bazis-publish-generate" disabled>Создать ключ</button>
-    </div>
-  </dialog>
   <dialog id="library-folder-dialog" class="app-dialog" aria-labelledby="folder-dialog-title">
     <h2 id="folder-dialog-title"></h2>
     <p id="folder-description" hidden></p>
@@ -378,6 +402,7 @@
   <dialog id="upload-dialog" class="app-dialog"><div class="dialog-icon"><svg><use href="#i-upload"/></svg></div><h2 id="upload-title">Сохраняем модель</h2><p id="upload-filename"></p><progress id="upload-progress" max="100" value="0"></progress><span id="upload-status" role="status">Подготовка…</span></dialog>
   <main id="admin-page" class="admin-page" hidden>
  <div class="admin-heading"><div><span class="eyebrow">УПРАВЛЕНИЕ САЙТОМ</span><h1>Пользователи и проекты</h1></div><div class="admin-heading-actions"><button class="button secondary" id="admin-traffic-open" aria-haspopup="dialog" aria-controls="traffic-dialog">Источники переходов</button><button class="button secondary" id="admin-refresh">Обновить</button></div></div>
+ <section id="admin-server-health" class="admin-server-health" hidden></section>
  <section id="admin-finance" class="admin-finance" aria-labelledby="admin-finance-title" hidden>
   <header class="admin-finance-heading">
    <h2 id="admin-finance-title">Подписки</h2>
@@ -459,7 +484,7 @@
  <p id="admin-error" class="form-error" role="alert" hidden></p><div class="admin-layout"><section><div class="admin-list-controls"><label class="form-field" for="admin-search">Поиск по имени или почте<input id="admin-search" type="search" placeholder="Имя или электронная почта"></label><label class="form-field" for="admin-sort">Сортировка<select id="admin-sort" aria-describedby="admin-sort-hint"><option value="newest">Сначала новые</option><option value="projects">Больше загруженных проектов</option><option value="storage">Больше занято места</option></select></label><label class="admin-user-star-filter" for="admin-starred-only"><input id="admin-starred-only" type="checkbox">Только отмеченные</label><label id="admin-lifetime-filter" class="admin-user-star-filter" hidden><input id="admin-lifetime-only" type="checkbox">Пожизненный доступ</label></div><p id="admin-sort-hint" class="control-hint">Проекты — модели, загруженные пользователем. Объём — модели, текстуры и сохранённые КП.</p><div id="admin-users"></div><div class="admin-pagination"><button id="admin-prev" class="button secondary">Назад</button><span id="admin-status" role="status"></span><button id="admin-next" class="button secondary">Далее</button></div></section>
  <section id="admin-detail" class="admin-detail" hidden><h2 id="admin-person-title"></h2><p id="admin-person-info"></p><section id="admin-service-access" hidden></section><details id="admin-billing-support" hidden><summary>Платежи и чеки</summary><form id="admin-billing-search"><label class="form-field">Почта покупателя или ID пользователя, заказа, платежа<input id="admin-billing-query" autocomplete="off" maxlength="254"></label><button class="button secondary">Найти платежи</button></form><p id="admin-billing-message" role="status"></p><div id="admin-billing-orders"></div></details><h3>Кто подключён</h3><div id="admin-connections"></div><h3>Проекты пользователя</h3><p class="control-hint">«Скачать исходник» сохраняет последний загруженный файл B3D или STO. Изменения материалов на сайте в этот файл не входят.</p><div id="admin-projects"></div></section></div>
 </main>
-<dialog id="public-share-dialog" class="app-dialog" aria-labelledby="public-share-heading"><button id="public-share-close" class="icon-button dialog-close" aria-label="Закрыть публичную ссылку"><svg><use href="#i-close"/></svg></button><span class="eyebrow">ПРОСМОТР ПО ССЫЛКЕ</span><h2 id="public-share-heading">Поделиться проектом</h2><strong id="public-share-title"></strong><p id="public-share-owner" class="control-hint" hidden></p><p>Любой, у кого есть эта ссылка, сможет открыть модель, текстуры и заметки с отметкой «Видна по ссылке» бесплатно, без регистрации и подписки. После входа её можно сохранить в свою библиотеку. Изменять и удалять оригинал может только владелец.</p><div id="public-link-download-option" hidden><label class="price-check"><input id="public-link-download" type="checkbox" aria-describedby="public-link-download-hint"> Разрешить скачивание исходной модели</label><p id="public-link-download-hint" class="control-hint">Исходник можно будет скачать по ссылке и из библиотеки после добавления проекта. По умолчанию скачивание выключено.</p></div><div id="public-link-drawings-option" hidden><label class="price-check"><input id="public-link-no-drawings" type="checkbox" aria-describedby="public-link-drawings-hint"> Без чертежей</label><p id="public-link-drawings-hint" class="control-hint">В этом режиме чертежи и скачивание исходника отключены даже после добавления проекта в библиотеку.</p></div><p id="public-link-admin-hint" class="control-hint" hidden>Настройками действующей ссылки управляет владелец модели.</p><button id="public-link-create" class="button primary">Создать ссылку</button><div id="public-link-box" hidden><label for="public-link-value">Ссылка на проект</label><input id="public-link-value" readonly><div class="public-link-actions">
+<dialog id="public-share-dialog" class="app-dialog" aria-labelledby="public-share-heading"><button id="public-share-close" class="icon-button dialog-close" aria-label="Закрыть публичную ссылку"><svg><use href="#i-close"/></svg></button><span class="eyebrow">ПРОСМОТР ПО ССЫЛКЕ</span><h2 id="public-share-heading">Поделиться проектом</h2><strong id="public-share-title"></strong><p id="public-share-owner" class="control-hint" hidden></p><p>Любой, у кого есть эта ссылка, сможет открыть модель, текстуры и заметки с отметкой «Видна по ссылке» бесплатно, без регистрации и подписки. После входа её можно сохранить в свою библиотеку. Изменять и удалять оригинал может только владелец.</p><div id="public-link-download-option" hidden><label class="price-check"><input id="public-link-download" type="checkbox" aria-describedby="public-link-download-hint"> Разрешить скачивание исходной модели</label><p id="public-link-download-hint" class="control-hint">Исходник можно будет скачать по ссылке и из библиотеки после добавления проекта. По умолчанию скачивание выключено.</p></div><div id="public-link-drawings-option" hidden><label class="price-check"><input id="public-link-no-drawings" type="checkbox" aria-describedby="public-link-drawings-hint"> Без чертежей</label><p id="public-link-drawings-hint" class="control-hint">В этом режиме чертежи и скачивание исходника отключены даже после добавления проекта в библиотеку.</p></div><label class="price-check"><input id="public-link-no-packs" type="checkbox"> Отключить раскрой и комплект документов</label><p id="public-link-admin-hint" class="control-hint" hidden>Настройками действующей ссылки управляет владелец модели.</p><button id="public-link-create" class="button primary">Создать ссылку</button><div id="public-link-box" hidden><label for="public-link-value">Ссылка на проект</label><input id="public-link-value" readonly><div class="public-link-actions">
   <button id="public-link-copy" class="button secondary">Копировать ссылку</button>
   <button id="public-link-qr" class="button secondary" aria-expanded="false" aria-controls="public-link-qr-box">Показать QR-код</button>
 </div>
@@ -467,7 +492,7 @@
   <img id="public-link-qr-image" alt="QR-код ссылки на модель" width="224" height="224">
   <a id="public-link-qr-download" class="button secondary" download>Скачать PNG</a>
 </div></div><p id="public-link-saved" role="status"></p><p id="public-link-error" class="form-error" role="alert" hidden></p><button id="public-link-revoke" class="text-button" hidden>Отключить ссылку</button><div id="public-revoke-confirm" hidden><p>Ссылка перестанет работать, а проект исчезнет из библиотек тех, кто добавил его по ней. Доступ через вашу группу сохранится.</p><div class="dialog-actions"><button id="public-revoke-cancel" class="button secondary">Отмена</button><button id="public-revoke-yes" class="button danger">Отключить</button></div></div></dialog>
-<dialog id="new-model-dialog" class="app-dialog"><h2>Новая модель</h2><section id="upload-quota" hidden><strong id="quota-balance"></strong><p class="control-hint" id="quota-next"></p><div id="quota-actions" hidden><a id="quota-buy" class="button primary" href="./subscription.html" hidden>Загрузить сейчас за 399 ₽ в месяц</a> <button id="quota-update" class="button secondary" type="button">Обновить свою модель</button><div id="quota-existing-wrap" hidden><label for="quota-existing">Модель для обновления</label><select id="quota-existing"></select> <button class="button secondary" id="quota-edit-existing" type="button">Выбрать модель</button></div><p class="control-hint">Поддержка проекта по цене чашки кофе.</p></div></section><p class="upload-policy">B3D или STO до 64 МБ · изображение до 12 МБ.<br>50 проектов и 1 ГБ на аккаунт. До 128 МБ текстур на проект.</p><p>Выберите .b3d, .sto или .~sto и, если нужно, папку с текстурами. Исходный формат сохраняется: STO попадёт в PRO100, B3D — в БАЗИС. Из папки отправятся только подходящие изображения.</p><p class="control-hint">Совет: очистите историю редактирования модели в БАЗИС и сохраните B3D перед загрузкой — это может существенно уменьшить размер файла.</p><button id="choose-model" class="button secondary">Выбрать B3D или STO</button><p id="new-model-name">Файл не выбран</p><button id="choose-upload-folder" class="button secondary">Выбрать папку с текстурами</button><p id="new-folder-name">Необязательно. Подходящие текстуры применятся автоматически.</p><input id="upload-folder-input" type="file" webkitdirectory multiple hidden><label class="price-check"><input type="checkbox" id="new-model-price-enabled"> Указать стоимость</label><div class="form-field" id="new-model-price-field" hidden><label for="new-model-price">Стоимость изделия, ₽</label><input id="new-model-price" inputmode="decimal" maxlength="12" placeholder="Например, 150000" disabled><span>Для пользователей с доступом и посетителей по публичной ссылке.</span></div><p id="new-model-error" class="form-error" role="alert" hidden></p><div class="dialog-actions"><button id="new-model-cancel" class="button secondary">Отмена</button><button id="new-model-start" class="button primary" disabled>Загрузить</button></div></dialog>
+<dialog id="new-model-dialog" class="app-dialog"><h2>Новая модель</h2><section id="upload-quota" hidden><strong id="quota-balance"></strong><p class="control-hint" id="quota-next"></p><div id="quota-actions" hidden><a id="quota-buy" class="button primary" href="./subscription.html" hidden>Загрузить сейчас за 399 ₽ в месяц</a> <button id="quota-update" class="button secondary" type="button">Обновить свою модель</button><div id="quota-existing-wrap" hidden><label for="quota-existing">Модель для обновления</label><select id="quota-existing"></select> <button class="button secondary" id="quota-edit-existing" type="button">Выбрать модель</button></div><p class="control-hint">Поддержка проекта по цене чашки кофе.</p></div></section><p class="upload-policy">B3D или STO до 64 МБ · изображение до 12 МБ.<br><span id="model-project-limit">50</span> проектов и 1 ГБ на аккаунт. До 128 МБ текстур на проект.</p><p>Выберите .b3d, .sto или .~sto и, если нужно, папку с текстурами. Исходный формат сохраняется: STO попадёт в PRO100, B3D — в БАЗИС. Из папки отправятся только подходящие изображения.</p><p class="control-hint">Совет: очистите историю редактирования модели в БАЗИС и сохраните B3D перед загрузкой — это может существенно уменьшить размер файла.</p><button id="choose-model" class="button secondary">Выбрать B3D или STO</button><p id="new-model-name">Файл не выбран</p><button id="choose-upload-folder" class="button secondary">Выбрать папку с текстурами</button><p id="new-folder-name">Необязательно. Подходящие текстуры применятся автоматически.</p><input id="upload-folder-input" type="file" webkitdirectory multiple hidden><label class="price-check"><input type="checkbox" id="new-model-price-enabled"> Указать стоимость</label><div class="form-field" id="new-model-price-field" hidden><label for="new-model-price">Стоимость изделия, ₽</label><input id="new-model-price" inputmode="decimal" maxlength="12" placeholder="Например, 150000" disabled><span>Для пользователей с доступом и посетителей по публичной ссылке.</span></div><p id="new-model-error" class="form-error" role="alert" hidden></p><div class="dialog-actions"><button id="new-model-cancel" class="button secondary">Отмена</button><button id="new-model-start" class="button primary" disabled>Загрузить</button></div></dialog>
   <dialog id="update-model-dialog" class="app-dialog update-dialog" aria-labelledby="update-heading">
     <span class="eyebrow">НОВАЯ РЕДАКЦИЯ</span><h2 id="update-heading">Обновить модель</h2><strong id="update-name"></strong><p id="update-current" class="control-hint"></p>
     <p><span id="update-format-note">Выберите исправленный файл того же формата.</span> Ссылка на модель и доступы пользователей сохранятся. У всех будет новая редакция.</p>
@@ -491,7 +516,7 @@
   <dialog id="group-dialog" class="app-dialog access-dialog" aria-labelledby="group-title"><button id="group-close" class="icon-button dialog-close" aria-label="Закрыть группу"><svg><use href="#i-close"/></svg></button><span class="eyebrow">УЧАСТНИКИ</span><h2 id="group-title">Моя группа</h2><p>Добавьте пользователя по почте, с которой он зарегистрировался. Затем откройте «Доступ» у нужной модели и выберите получателей.</p><form id="group-form"><div class="form-field"><label for="group-email">Почта пользователя</label><input id="group-email" type="email" required maxlength="254" placeholder="user@example.ru" autocomplete="off"></div><button id="group-add" class="button primary">Добавить в группу</button></form><p id="group-error" class="form-error" role="alert" hidden></p><p id="group-message" role="status"></p><span id="group-count" class="control-hint"></span><p id="group-empty" hidden>В группе пока нет участников.</p><div id="group-list"></div></dialog>
   <dialog id="share-dialog" class="app-dialog access-dialog" aria-labelledby="share-heading"><button id="share-close" class="icon-button dialog-close" aria-label="Закрыть доступ"><svg><use href="#i-close"/></svg></button><span class="eyebrow">ДОСТУП К МОДЕЛИ</span><h2 id="share-heading">Кому показать модель</h2><strong id="share-title"></strong><p>Выбранные участники увидят модель в своей библиотеке и смогут только просматривать её. Снимите отметку, чтобы закрыть доступ.</p><p id="share-error" class="form-error" role="alert" hidden></p><p id="share-message" role="status"></p><div id="share-empty" hidden><p>Сначала добавьте пользователей в свою группу.</p><button id="share-open-group" class="button secondary">Открыть мою группу</button></div><div id="share-list"></div><div class="access-footer"><span id="share-count"></span><button id="share-save" class="button primary" disabled>Сохранить доступ</button></div></dialog>
   <link rel="stylesheet" href="./traffic.css">
-  <script type="module" src="./library.js?v=20261121-model-compat"></script>
+  <script type="module" src="./library.js?v=20261203-account-capacity"></script>
   <dialog id="ar-dialog" class="app-dialog ar-dialog" aria-labelledby="ar-heading"><button id="ar-close" class="icon-button dialog-close" aria-label="Закрыть AR-просмотр"><svg><use href="#i-close"/></svg></button><span class="eyebrow">ПРИМЕРКА В КОМНАТЕ · AR</span><h2 id="ar-heading">Мебель в вашей комнате</h2><p id="ar-model-title" class="ar-model-title"></p><label for="ar-scope">Что показать</label><select id="ar-scope"></select><div id="ar-preview" class="ar-preview"></div><div id="ar-adjustments"></div><p id="ar-size" class="ar-size"></p><p id="ar-status" class="ar-status" role="status" aria-live="polite"></p><p id="ar-error" class="form-error" role="alert" hidden></p><div class="ar-actions"><button id="ar-launch" class="button primary" disabled>Открыть камеру</button><button id="ar-retry" class="button secondary" hidden>Повторить</button></div><p id="ar-motion-note" class="ar-note"></p><p id="ar-material-note" class="ar-note"></p><p class="ar-note">В AR объектив камеры выбирает телефон: переключатели 0,5× / 1× / 2× сайту недоступны. Если мебель слишком близко, отойдите или переместите её дальше по полу; размер остаётся 1:1.</p><p class="ar-note">Собранное изделие, без распознанных стен, пола и декора. Перед примеркой проверьте состав и материалы в предпросмотре.</p><p class="ar-note">Масштаб фиксирован: 1:1. Размещение зависит от камеры и не заменяет точный замер. Для AR нужен совместимый телефон.</p></dialog>
   <script type="module" src="./site-contacts.js"></script>
 </body>

@@ -4,6 +4,14 @@ import {isDrawingFloor} from './room-names.js';
 const bodyCategories = new Set(['panel','edge','object']);
 const folder = name => ({name,children:[],node:null,hasGeometry:true});
 
+function isPartSurface(mesh) {
+  if(!mesh.isMesh)return false;
+  if(bodyCategories.has(mesh.userData.category))return true;
+  // BAZIS renders solids of revolution with a hardware mesh even for an authored part.
+  const owner=mesh.parent?.userData;
+  return mesh.userData.category==='hardware'&&owner?.type===2002&&owner.category==='part';
+}
+
 function excludedFromTree(node,fittings) {
   const {category,type,geometryStatus,jointScheme} = node.userData;
   return category==='helper' || category==='dimension' || geometryStatus==='drilling'
@@ -42,7 +50,7 @@ export function modelTreeEntries(root,fittings=new Map()) {
   function visit(node) {
     if (!node.isGroup || excludedFromTree(node,fittings)) return null;
     const children = node.children.map(visit).filter(Boolean);
-    const hasGeometry = children.length>0 || node.children.some(child=>child.isMesh&&bodyCategories.has(child.userData.category));
+    const hasGeometry = children.length>0 || node.children.some(isPartSurface);
     if (!hasGeometry) return null;
     const name = node.name || (node.userData.category==='group' ? 'Группа без названия' : 'Деталь без названия');
     return {node,name,hasGeometry,children:organize(children)};
@@ -115,7 +123,7 @@ export class ModelTree {
     };
     index(this.records,null);
     for (const mesh of visibility.meshes) {
-      if (!bodyCategories.has(mesh.userData.category)) continue;
+      if (!isPartSurface(mesh)) continue;
       for (let node=mesh.parent;node && node!==visibility.root;node=node.parent) {
         if (excludedFromTree(node,fittings)) break;
         if (!this.byNode.has(node)) continue;
@@ -136,7 +144,7 @@ export class ModelTree {
   }
 
   pick(raycaster) {
-    if (!this.media.matches || !this.visibility) return null;
+    if (!this.visibility) return null;
     this.visibility.root.updateWorldMatrix(true,true);
     const candidates = [...this.meshNodes.keys()].filter(visibleInHierarchy);
     const hit = raycaster.intersectObjects(candidates,false)[0];

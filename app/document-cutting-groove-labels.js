@@ -1,3 +1,4 @@
+import {documentLabel} from './document-locale.js';
 // All coordinates are page points. This module only arranges annotations: it
 // never changes a cutting placement or estimates machining from its footprint.
 import {cuttingMachiningKind} from './document-cutting-contours.js';
@@ -6,7 +7,7 @@ const clean=value=>String(value??'').replace(/\s+/gu,' ').trim();
 const finitePoint=p=>Array.isArray(p)&&p.length>=2&&p.slice(0,2).every(Number.isFinite);
 const positive=value=>Number.isFinite(value)&&value>0;
 const number=value=>Number(value).toLocaleString('ru-RU',{maximumFractionDigits:3});
-const edgeNames={left:'левого',right:'правого',top:'верхнего',bottom:'нижнего'};
+const edgeNames={get left(){return documentLabel('левого');},get right(){return documentLabel('правого');},get top(){return documentLabel('верхнего');},get bottom(){return documentLabel('нижнего');}};
 const letters='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя';
 const advances=[.667,.667,.7222,.7222,.667,.6108,.7778,.7222,.2778,.5,.667,.5562,.833,.7222,.7778,.667,.7778,.7222,.667,.6108,.7222,.667,.9438,.667,.667,.6108,.5562,.5562,.5,.5562,.5562,.2778,.5562,.5562,.2222,.2222,.5,.2222,.833,.5562,.5562,.5562,.5562,.333,.5,.2778,.5562,.5,.7222,.5,.5,.5,.667,.6563,.667,.5415,.6772,.667,.6675,.9233,.604,.7188,.7188,.5825,.6563,.833,.7222,.7778,.7188,.667,.7222,.6108,.6353,.7603,.667,.7397,.6665,.9165,.9375,.7915,.8853,.6563,.7188,1.0103,.7222,.5562,.5728,.5313,.3647,.5835,.5562,.5562,.6689,.4585,.5586,.5586,.4375,.5835,.6875,.5522,.5562,.5415,.5562,.5,.458,.5,.8228,.5,.5728,.521,.8022,.8228,.625,.7188,.521,.5103,.75,.5415];
 const widths=Object.fromEntries([...letters].map((letter,i)=>[letter,advances[i]]));
@@ -101,13 +102,13 @@ function operationsFor(entries,startIndex){
     }
     for(const {path,paths}of groups.values()){
       const machiningKind=cuttingMachiningKind(path),cutout=machiningKind==='cutout',key=(cutout?'В':'П')+next++,width=positive(path.width)?path.width:null,depth=positive(path.depth)?path.depth:null;
-      const cutoutSize=positive(path.length)&&width!==null?number(path.length)+' × '+number(width)+' мм':'размеры не заданы';
-      const widthText=cutout?(path.widthKind==='profile-bounds'?'габарит выреза ':'вырез ')+cutoutSize:path.widthKind==='profile-bounds'&&width!==null?'габарит профиля '+(positive(path.length)?number(path.length)+' × ':'')+number(width)+' мм':width!==null?'ширина '+number(width)+' мм':'ширина не задана';
+      const cutoutSize=positive(path.length)&&width!==null?number(path.length)+' × '+number(width)+documentLabel(' мм'):documentLabel('размеры не заданы');
+      const widthText=cutout?(path.widthKind==='profile-bounds'?documentLabel('габарит выреза '):documentLabel('вырез '))+cutoutSize:path.widthKind==='profile-bounds'&&width!==null?documentLabel('габарит профиля ')+(positive(path.length)?number(path.length)+' × ':'')+number(width)+documentLabel(' мм'):width!==null?documentLabel('ширина ')+number(width)+documentLabel(' мм'):documentLabel('ширина не задана');
       const edgeOffsets=(path.edgeOffsets||[]).filter(edge=>edgeNames[edge.side]&&Number.isFinite(edge.distance)&&edge.distance>=0&&edge.reference==='groove-boundary').map(edge=>({...edge}));
-      const offsetText=edgeOffsets.map(edge=>'от '+edgeNames[edge.side]+' края '+number(edge.distance)+' мм');
-      const depthText=depth!==null?'глубина '+number(depth)+' мм':'глубина не задана';
-      const sideText=path.side==='through'?' (сквозной)':path.side==='internal'?' (внутри детали)':edgeNames[path.side]?' (торец)':'';
-      const dimensions=[widthText,cutout?'сквозной'+(depth!==null?', '+depthText:''):depthText+sideText,...offsetText].join(' · ');
+      const offsetText=edgeOffsets.map(edge=>documentLabel('от ')+edgeNames[edge.side]+documentLabel(' края ')+number(edge.distance)+documentLabel(' мм'));
+      const depthText=depth!==null?documentLabel('глубина ')+number(depth)+documentLabel(' мм'):documentLabel('глубина не задана');
+      const sideText=path.side==='through'?documentLabel(' (сквозной)'):path.side==='internal'?documentLabel(' (внутри детали)'):edgeNames[path.side]?documentLabel(' (торец)'):'';
+      const dimensions=[widthText,cutout?documentLabel('сквозной')+(depth!==null?', '+depthText:''):depthText+sideText,...offsetText].join(' · ');
       const partNumber=clean(entry.partNumber??entry.placement?.part?.number),partOccurrence=entry.partOccurrence??entryIndex+1;
       const operation={key,text:key+' · '+dimensions,legendText:key+' · №'+partNumber+' · '+dimensions,partNumber,partOccurrence,partName:clean(entry.partName),blankWidth:entry.blankWidth,blankHeight:entry.blankHeight,locationText:entry.locationText,
         sourceOperationId:path.sourceOperationId??path.id??null,sourceOperationIndex:path.sourceOperationIndex??null,grooveId:path.id??null,
@@ -165,7 +166,7 @@ export function cuttingGrooveCallouts(entries,{obstacles=[],fontSize=7,gap=1.5,m
       labels.push(label);reserved.push({bounds:expanded(label.bounds,gap)},...label.leader.slice(1).map((b,i)=>({a:label.leader[i],b,padding:gap})));
       if(label.mode==='key')legend.push({...operation,mode:'key',anchor:label.anchor});
     }else{
-      const missing={...operation,mode:'unplaced',anchor:operation.anchors[0]?.slice()??null,reason:'Нет свободного места для читаемой подписи внутри заготовки.'};
+      const missing={...operation,mode:'unplaced',anchor:operation.anchors[0]?.slice()??null,reason:documentLabel('Нет свободного места для читаемой подписи внутри заготовки.')};
       unplaced.push(missing);legend.push(missing);
     }
   }

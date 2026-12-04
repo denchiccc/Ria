@@ -103,9 +103,10 @@ export function buildDocumentDimensions(render,{
       // cabinets on opposite sides of an aisle must stay attached to their
       // own silhouettes, even when they happen to have the same depth.
       let span=axisCandidates.find(d=>d.preferredSide===side&&Math.abs(d.a-a)<.0001&&Math.abs(d.b-b)<.0001&&d.screens.some(s=>Math.max(s[horizontal?'top':'left'],module.screen[horizontal?'top':'left'])<=Math.min(s[horizontal?'bottom':'right'],module.screen[horizontal?'bottom':'right'])+1.5));
-      if(!span){span={a,b,moduleNumbers:[],screens:[],kind:'module',preferredSide:side};axisCandidates.push(span);}
+      if(!span){span={a,b,moduleNumbers:[],boxes:[],screens:[],kind:'module',preferredSide:side};axisCandidates.push(span);}
       if(module.number!=null&&!span.moduleNumbers.includes(module.number))span.moduleNumbers.push(module.number);
       span.screens.push(module.screen);
+      span.boxes.push([...module.bounds.min.toArray(),...module.bounds.max.toArray()].map(v=>v.toFixed(3)).join('/'));
     }
     for(const d of axisCandidates){const reference=moduleReference(d.moduleNumbers);d.label=`${reference?reference+' · ':''}${mm(d.b-d.a)}`;}
     axisCandidates.sort((a,b)=>Math.min(coordinate(a.a),coordinate(a.b))-Math.min(coordinate(b.a),coordinate(b.b))||a.b-a.a-(b.b-b.a));
@@ -183,12 +184,13 @@ export function buildDocumentDimensions(render,{
     if(exteriorOrigin)diagnostics.exteriorOrigins.push({axis:d.axis,kind:d.kind,moduleNumbers:d.moduleNumbers,side,anchors,extensionOrigin});
     diagnostics.bySide[side]=Math.max(diagnostics.bySide[side],lane+1);
     if(d.kind==='module')lanes[d.axis]=Math.max(lanes[d.axis],lane+1);
+    const dimensionKey=JSON.stringify(['auto',d.kind,d.axis,d.a.toFixed(3),d.b.toFixed(3),d.boxes?.sort()]);
     for(const s of segments){
-      items.push({kind:'line',x1:s.a[0],y1:s.a[1],x2:s.b[0],y2:s.b[1],color:s.role==='extension'?extensionColor:color,width:s.width,dash:false,role:s.role});
+      items.push({kind:'line',x1:s.a[0],y1:s.a[1],x2:s.b[0],y2:s.b[1],color:s.role==='extension'?extensionColor:color,width:s.width,dash:false,role:s.role,dimensionKey});
       include(s.a[0]-s.width/2,s.a[1]-s.width/2);include(s.a[0]+s.width/2,s.a[1]+s.width/2);
       include(s.b[0]-s.width/2,s.b[1]-s.width/2);include(s.b[0]+s.width/2,s.b[1]+s.width/2);
     }
-    items.push({kind:'text',text:d.label,x:chosen.x,y:chosen.y,size:fontSize,bold:false,color,...(rotated?{angle:90}:{})});
+    items.push({kind:'text',text:d.label,x:chosen.x,y:chosen.y,size:fontSize,bold:false,color,dimensionKey,...(rotated?{angle:90}:{})});
     include(labelBounds.left,labelBounds.top);include(labelBounds.right,labelBounds.bottom);
     spans.push({axis:d.axis,kind:d.kind,value:d.b-d.a,from,to,moduleNumbers:d.moduleNumbers,lane,side,labelBounds,segments,anchors,extensionOrigin,exteriorOrigin,attachmentDistance:chosen.attachmentDistance,index:d.index});
   }

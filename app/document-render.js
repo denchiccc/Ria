@@ -28,7 +28,7 @@ const disposeLines=lines=>{lines?.documentHardwareStyle?.hidden.dispose();lines?
 export class DocumentRenderer{
   constructor({drawingStyle,pixelRatio=1.5}={}){this.setDrawingStyle(drawingStyle);this.pixelRatio=Number.isFinite(pixelRatio)&&pixelRatio>0?pixelRatio:1.5;this.renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});this.renderer.setPixelRatio(this.pixelRatio);this.renderer.setClearColor(0xffffff,1);}
   setDrawingStyle(style){this.drawingStyle=normalizeDocumentLineStyle(style);}
-  render(model,view='iso',{width=1100,height=650,padding,pixelRatio=this.pixelRatio,hideHidden=false}={}){
+  render(model,view='iso',{width=1100,height=650,padding,pixelRatio=this.pixelRatio,hideHidden=false,previewScene}={}){
     const preset=ASSEMBLY_VIEWS.find(v=>v.id===view);
     const box=model.visualBounds;if(box.isEmpty())throw Error('У выбранного модуля нет геометрии.');
     const center=box.getCenter(new THREE.Vector3()),span=Math.max(...box.getSize(new THREE.Vector3()),1),dir=new THREE.Vector3(...preset.direction).normalize();
@@ -44,6 +44,19 @@ export class DocumentRenderer{
     const scale=Math.min(Math.max(1,width-px*2)/Math.max(w,1),Math.max(1,height-py*2)/Math.max(h,1));
     camera.left=-width/scale/2;camera.right=width/scale/2;camera.top=height/scale/2;camera.bottom=-height/scale/2;camera.updateProjectionMatrix();
     const project=p=>{const q=p.clone().project(camera);return [(q.x+1)*width/2,(1-q.y)*height/2];};
+    const detail=previewScene?{
+      scene:previewScene,style:this.drawingStyle,width,height,pixelRatio,
+      render:(renderer,scene,region)=>{
+        const cropped=camera.clone();
+        cropped.setViewOffset(width,height,region.x,region.y,region.w,region.h);
+        return renderer.renderImage(scene,cropped,region.width,region.height,1.5,hideHidden);
+      }
+    }:null;
+    const image=this.renderImage(model,camera,width,height,pixelRatio,hideHidden);
+    return {image,width,height,view,box:model.bounds,worldToDrawing:model.worldToDrawing,project,detail,
+      markers:model.markers.map(m=>({...m,xy:project(m.point),originalXY:project(m.original)}))};
+  }
+  renderImage(model,camera,width,height,pixelRatio,hideHidden){
     if(this.model!==model){disposeLines(this.lines);this.lines=new XRayView(model.root);this.model=model;}
     const lines=this.lines;
     applyDocumentRenderStyle(lines,this.drawingStyle);
@@ -51,8 +64,10 @@ export class DocumentRenderer{
     // the already classified hidden passes, retaining the original depth
     // occluders and every visible contour; the next view restores the passes.
     for(const material of [lines.hidden,lines.hardwareHidden,lines.documentHardwareStyle?.hidden])if(material)material.visible=!hideHidden;
-      this.renderer.setPixelRatio?.(Number.isFinite(pixelRatio)&&pixelRatio>0?pixelRatio:this.pixelRatio??1.5);this.renderer.setSize(width,height,false);lines.render(this.renderer,model.root,camera);
-      return {image:this.renderer.domElement.toDataURL('image/png'),width,height,view,box:model.bounds,worldToDrawing:model.worldToDrawing,project,markers:model.markers.map(m=>({...m,xy:project(m.point),originalXY:project(m.original)}))};
+    this.renderer.setPixelRatio(Number.isFinite(pixelRatio)&&pixelRatio>0?pixelRatio:this.pixelRatio);
+    this.renderer.setSize(width,height,false);
+    lines.render(this.renderer,model.root,camera);
+    return this.renderer.domElement.toDataURL('image/png');
   }
   dispose(){disposeLines(this.lines);this.lines=null;this.model=null;this.renderer.dispose();this.renderer.forceContextLoss();}
 }

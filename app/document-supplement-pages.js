@@ -1,3 +1,5 @@
+import {documentLabel,documentMessage} from './document-locale.js';
+import {cuttingEdgeModeLabel} from './cutting-size-label.js';
 import {wrapDocumentText} from './document-pages.js';
 import {createCuttingPlan,cuttingPartNumber,cuttingSheetGrainLabel} from './document-cutting-data.js';
 import {collectFrameFacadeDrawings,drawFrameFacade} from './document-frame-facades.js';
@@ -15,7 +17,7 @@ function flowParagraph(book,text,y,{size=7,newPage}={}){
   let a=area(book.current),cursor=y;
   for(const line of wrapDocumentText(text,a.width,size)){
     if(cursor+size*.25>a.bottom){newPage();a=area(book.current);cursor=a.y+8;}
-    if(cursor+size*.25>a.bottom)throw Error('Недостаточно места на листе. Сократите текст штампа.');
+    if(cursor+size*.25>a.bottom)throw Error(documentLabel('Недостаточно места на листе. Сократите текст штампа.'));
     book.text(line,a.x,cursor,size,false,gray);cursor+=size*1.4;
   }
   return cursor+3;
@@ -29,7 +31,7 @@ export function supplementTable(book,headers,widths,rows,{y,newPage,compact=fals
   const font=customFont?fontSize:compact?5.8:7,leading=customFont?font*1.35:compact?7.2:8.5,rowPadding=customFont?7:compact?3:5,minRow=customFont?font+12:compact?12:14,baseline=customFont?font+3:compact?7.5:9;
   const setup=()=>{a=area(book.current);const sum=widths.reduce((n,v)=>n+v,0);columns=widths.map(v=>v/sum*a.width);headerLines=headers.map((h,i)=>wrapDocumentText(h,columns[i]-6,font));headerHeight=Math.max(compact?18:22,...headerLines.map(lines=>lines.length*leading+(compact?5:7)));};
   const header=()=>{
-    if(cursor+headerHeight+minRow>a.bottom)throw Error('Недостаточно места для заголовка таблицы. Сократите текст штампа.');
+    if(cursor+headerHeight+minRow>a.bottom)throw Error(documentLabel('Недостаточно места для заголовка таблицы. Сократите текст штампа.'));
     let x=a.x;book.rect(x,cursor,a.width,headerHeight,'#f0f2ef',gray);headerLines.forEach((lines,i)=>{book.line(x,cursor,x,cursor+headerHeight,gray);lines.forEach((t,j)=>book.text(t,x+3,cursor+baseline+j*leading,font,true));x+=columns[i];});cursor+=headerHeight;
   };
   const next=()=>{newPage();setup();cursor=area(book.current).y+8;header();};
@@ -41,7 +43,7 @@ export function supplementTable(book,headers,widths,rows,{y,newPage,compact=fals
       let room=Math.floor((a.bottom-cursor-rowPadding)/leading);
       // Keep at least the start of the first record next to its drawing.
       if(rowIndex>0&&!offset&&left>room&&left*leading+rowPadding<a.bottom-a.y-headerHeight-8){next();room=Math.floor((a.bottom-cursor-rowPadding)/leading);}
-      if(room<1)throw Error('Недостаточно места на листе. Сократите текст штампа.');
+      if(room<1)throw Error(documentLabel('Недостаточно места на листе. Сократите текст штампа.'));
       const take=Math.min(room,left),height=Math.max(minRow,take*leading+rowPadding);let x=a.x;
       book.rect(x,cursor,a.width,height,'#fff',gray);
       cells.forEach((cell,i)=>{book.line(x,cursor,x,cursor+height,gray,.35);cell.slice(offset,offset+take).forEach((t,j)=>book.text(t,x+3,cursor+baseline+j*leading,font));x+=columns[i];});
@@ -177,10 +179,10 @@ function smallPartCallouts(book,pending,blanks,frame){
 }
 
 export function drawCuttingSheet(book,group,sheet,{x,y,w,h,onUnplacedDimensions=()=>{}}){
-  if(!(w>35&&h>24))throw Error('Недостаточно места для карты раскроя. Сократите текст штампа.');
+  if(!(w>35&&h>24))throw Error(documentLabel('Недостаточно места для карты раскроя. Сократите текст штампа.'));
   const hasGrooves=sheet.placements.some(p=>cuttingGroovePaths(p).length);
   const keyReserve=hasGrooves?CUTTING_GROOVE_KEY.height+8:0;
-  if(h-24-keyReserve<=4)throw Error('Недостаточно места для карты с пазами. Сократите текст штампа.');
+  if(h-24-keyReserve<=4)throw Error(documentLabel('Недостаточно места для карты с пазами. Сократите текст штампа.'));
   const stock=sheet.stock??group.sheet,scale=Math.min((w-35)/stock.length,(h-24-keyReserve)/stock.width);
   const width=stock.length*scale,height=stock.width*scale,left=x+(w-width-25)/2,top=y+keyReserve+(h-keyReserve-height-18)/2;
   if(hasGrooves)drawCuttingGrooveKey(book,x+w-CUTTING_GROOVE_KEY.width,y);
@@ -209,7 +211,7 @@ export function drawCuttingSheet(book,group,sheet,{x,y,w,h,onUnplacedDimensions=
       for(let i=1;i<path.points.length;i++)book.line(...path.points[i-1],...path.points[i],color,.3);
       if(path.closed)book.line(...path.points.at(-1),...path.points[0],color,.3);
     }
-    if(display.length)grooveEntries.push({paths:display,rect:{x:px,y:py,w:pw,h:ph},partNumber:cuttingPartNumber(p.part),partOccurrence:index+1,partName:p.part.name,blankWidth:p.width,blankHeight:p.height,locationText:(py<top+height/2?'Вверху':'Внизу')+(px<left+width/2?' слева на карте':' справа на карте')});
+    if(display.length)grooveEntries.push({paths:display,rect:{x:px,y:py,w:pw,h:ph},partNumber:cuttingPartNumber(p.part),partOccurrence:index+1,partName:p.part.name,blankWidth:p.width,blankHeight:p.height,locationText:(py<top+height/2?documentLabel('Вверху'):documentLabel('Внизу'))+(px<left+width/2?documentLabel(' слева на карте'):documentLabel(' справа на карте'))});
     if(grooves.length)(book.current.cuttingGrooveMarks??=[]).push({partNumber:cuttingPartNumber(p.part),paths:grooves});
     const corners=[[px,py],[px+pw,py],[px+pw,py+ph],[px,py+ph]];
     corners.forEach((a,i)=>book.line(...a,...corners[(i+1)%4],'#333333',.35));
@@ -226,13 +228,13 @@ export function drawCuttingSheet(book,group,sheet,{x,y,w,h,onUnplacedDimensions=
   }
   onUnplacedDimensions(smallPartCallouts(book,pending,blanks,{left:x+1,top:y+keyReserve+1,right:left+width-1,bottom:top+height-1}));
   const callouts=cuttingGrooveCallouts(grooveEntries,{obstacles:cuttingGrooveLabelObstacles(book.current.items.filter(item=>item.kind==='text'||['cutting-grain-arrow','cutting-side-dimension-line'].includes(item.annotationKind))),fontSize:7.5});drawCuttingGrooveCallouts(book,callouts);book.current.cuttingGrooveCallouts=callouts;
-  book.text(`${mm(stock.length)} мм`,left+width/2-18,top+height+13,8);
+  book.text(documentMessage`${mm(stock.length)} мм`,left+width/2-18,top+height+13,8);
   book.text(mm(stock.width),left+width+5,top+height/2,7);
-  appendCuttingGrooveNotes(book,callouts,{x:left,y:top+height+24,w:width,bottom:y+h,title:`Обработки · карта ${sheet.number}`});
+  appendCuttingGrooveNotes(book,callouts,{x:left,y:top+height+24,w:width,bottom:y+h,title:documentMessage`Обработки · карта ${sheet.number}`});
   if(registeredOrigin){
     const direction=cuttingOriginOnRight(sheet.origin)?-1:1;
     const start=left+cuttingTopX(sheet.origin,stock.length,0)*scale;
-    book.text('Начало раскроя',start+(direction<0?-61:0),top-6,6,true);
+    book.text(documentLabel('Начало раскроя'),start+(direction<0?-61:0),top-6,6,true);
     book.line(start+3*direction,top-3,start,top,gray,.35);
     book.line(start,top,start+4*direction,top-1,gray,.35);
   }
@@ -243,12 +245,12 @@ export function drawCuttingSheet(book,group,sheet,{x,y,w,h,onUnplacedDimensions=
 // references beside THIS map, ahead of the longer specification continuation.
 export function cuttingSizeReference(part,width,height){
   const name=cuttingPartNumber(part)||part.name;
-  return Math.abs(width-height)<.000001?`${name} · Стороны по ${mm(width)} мм`:`${name} · Длинная сторона ${mm(Math.max(width,height))} мм\nКороткая сторона ${mm(Math.min(width,height))} мм`;
+  return Math.abs(width-height)<.000001?documentMessage`${name} · Стороны по ${mm(width)} мм`:documentMessage`${name} · Длинная сторона ${mm(Math.max(width,height))} мм\nКороткая сторона ${mm(Math.min(width,height))} мм`;
 }
 function cuttingDimensionReferences(book,records,{x,y,width,draw=true}){
   if(!records.length)return y;
   const columns=3,columnWidth=width/columns,font=6.2,leading=8;
-  if(draw)book.text('Сноски размеров · длинная и короткая стороны детали',x,y+7,7,true);
+  if(draw)book.text(documentLabel('Сноски размеров · длинная и короткая стороны детали'),x,y+7,7,true);
   y+=13;
   for(let i=0;i<records.length;i+=columns){
     const row=records.slice(i,i+columns).map(record=>wrapDocumentText(cuttingSizeReference(record.part,record.width,record.height),columnWidth-8,font));
@@ -261,15 +263,15 @@ function cuttingDimensionReferences(book,records,{x,y,width,draw=true}){
 
 function edgeCell(placement,side){
   const edges=placement.edgesBySide[side]||[];
-  return edges.length?[...new Set(edges.map(e=>(Number.isFinite(e.thickness)?mm(e.thickness)+' мм':e.material)+(e.partial?' (часть)':'')))].join('; '):'—';
+  return edges.length?[...new Set(edges.map(e=>(Number.isFinite(e.thickness)?mm(e.thickness)+documentLabel(' мм'):e.material)+(e.partial?documentLabel(' (часть)'):'')))].join('; '):'—';
 }
 export function cuttingGrainGroupLabel(placement,reverse=false){
   const group=placement.grainGroup;
   if(!group)return '';
-  const direction=group.layout==='grid'?'раскладка по модели':group.axis==='x'
-    ?(cuttingOriginOnRight(placement.origin)!==reverse?'справа налево':'слева направо')
-    :(reverse?'снизу вверх':'сверху вниз');
-  return `Рисунок «${group.name}» · ${group.index}/${group.count} · ${direction}`;
+  const direction=group.layout==='grid'?documentLabel('раскладка по модели'):group.axis==='x'
+    ?(cuttingOriginOnRight(placement.origin)!==reverse?documentLabel('справа налево'):documentLabel('слева направо'))
+    :(reverse?documentLabel('снизу вверх'):documentLabel('сверху вниз'));
+  return documentMessage`Рисунок «${group.name}» · ${group.index}/${group.count} · ${direction}`;
 }
 
 // A manual turn of the whole sheet can reverse the axis on a previously saved strip.
@@ -301,17 +303,19 @@ function cuttingRows(sheet,group){
 function cuttingRow(p,defaultRespectGrain,grainLabel){
   const respectGrain=p.respectGrain??defaultRespectGrain;
   const adjusted=p.sizeAdjustment&&Object.values(p.sizeAdjustment.offsets).some(value=>Math.abs(value)>1e-6);
-  const mode=p.individualSizeSettings?(p.sizeAdjustment.subtractEdges?'Кромка: вычет':'Кромка: без вычета')+(p.sizeAdjustment.jointing?`; прифуговка +${mm(p.sizeAdjustment.jointingAllowance)} мм/сторону`:'; без прифуговки'):'';
-  const direction=!p.grain.known?'Направление не задано':respectGrain?'':p.grain.sheetAxis==='x'?'Текстура: по горизонтали':p.grain.sheetAxis==='y'?'Текстура: по вертикали':'Направление текстуры наклонное или не определено';
-  const glue=p.sizeAdjustment?.glueAllowance>0?`На склейку +${mm(p.sizeAdjustment.glueAllowance)} мм на сторону`:'';
-  const notes=[grainLabel,p.rectangularEnvelope?'Габарит заготовки':'',adjusted?`Из модели: ${mm(p.originalWidth)} × ${mm(p.originalHeight)}`:'',glue,mode,direction,p.rotation?`Поворот ${p.rotation}°`:'',p.edges.some(e=>e.side==='contour')?'Кромка на фигурном контуре':'',...p.warnings.filter(t=>/Не прочитано/.test(t))].filter(Boolean);
+  const modelEdges=p.sizeAdjustment?.edgeSettingsMode==='model';
+  const mode=modelEdges&&(adjusted||p.individualSizeSettings)?cuttingEdgeModeLabel(p.sizeAdjustment):
+    p.individualSizeSettings?(p.sizeAdjustment.subtractEdges?documentLabel('Кромка: вычет'):documentLabel('Кромка: без вычета'))+(p.sizeAdjustment.jointing?documentMessage`; прифуговка +${mm(p.sizeAdjustment.jointingAllowance)} мм/сторону`:documentLabel('; без прифуговки')):'';
+  const direction=!p.grain.known?documentLabel('Направление не задано'):respectGrain?'':p.grain.sheetAxis==='x'?documentLabel('Текстура: по горизонтали'):p.grain.sheetAxis==='y'?documentLabel('Текстура: по вертикали'):documentLabel('Направление текстуры наклонное или не определено');
+  const glue=p.sizeAdjustment?.glueAllowance>0?documentMessage`На склейку +${mm(p.sizeAdjustment.glueAllowance)} мм на сторону`:'';
+  const notes=[grainLabel,p.rectangularEnvelope?documentLabel('Габарит заготовки'):'',adjusted?documentMessage`Из модели: ${mm(p.originalWidth)} × ${mm(p.originalHeight)}`:'',glue,mode,direction,p.rotation?documentMessage`Поворот ${p.rotation}°`:'',p.edges.some(e=>e.side==='contour')?documentLabel('Кромка на фигурном контуре'):'',...p.warnings.filter(t=>/Не прочитано/.test(t))].filter(Boolean);
   return [cuttingPartNumber(p.part),p.part.name,mm(p.width),mm(p.height),'1',edgeCell(p,'left'),edgeCell(p,'right'),edgeCell(p,'bottom'),edgeCell(p,'top'),notes.join('; ')||'—'];
 }
 
 function checkCuttingSettings(plan){
   if(plan.settingErrors.length){
     const grainGroupId=plan.settingErrors.find(error=>error.field==='grainGroups')?.groupId;
-    throw Object.assign(Error('Проверьте параметры раскроя: '+[...new Set(plan.settingErrors.map(error=>error.reason))].join(' ')),{grainGroupId});
+    throw Object.assign(Error(documentLabel('Проверьте параметры раскроя: ')+[...new Set(plan.settingErrors.map(error=>error.reason))].join(' ')),{grainGroupId});
   }
   return plan;
 }
@@ -322,11 +326,11 @@ export function prepareDocumentCuttingPlan(report,options={}){
 
 export function sharedCuttingPlan(report,module,plan,settings){
   if(!plan)return prepareDocumentCuttingPlan(report,{module,...settings});
-  if(!['top-left','top-right'].includes(plan.origin)||!Array.isArray(plan.groups)||!Array.isArray(plan.settingErrors))throw Error('Некорректный подготовленный план раскроя.');
-  if(plan.groups.some(group=>group.sheets.some(sheet=>sheet.origin!==plan.origin)))throw Error('Некорректный подготовленный план раскроя.');
+  if(!['top-left','top-right'].includes(plan.origin)||!Array.isArray(plan.groups)||!Array.isArray(plan.settingErrors))throw Error(documentLabel('Некорректный подготовленный план раскроя.'));
+  if(plan.groups.some(group=>group.sheets.some(sheet=>sheet.origin!==plan.origin)))throw Error(documentLabel('Некорректный подготовленный план раскроя.'));
   checkCuttingSettings(plan);
   const scope=new Set(module?module.parts:report.parts);
-  if([...plan.groups.flatMap(group=>group.parts),...plan.unplaced.map(row=>row.part),...plan.excluded.map(row=>row.part)].some(part=>!scope.has(part)))throw Error('Подготовленный план раскроя не соответствует выбранному составу.');
+  if([...plan.groups.flatMap(group=>group.parts),...plan.unplaced.map(row=>row.part),...plan.excluded.map(row=>row.part)].some(part=>!scope.has(part)))throw Error(documentLabel('Подготовленный план раскроя не соответствует выбранному составу.'));
   return plan;
 }
 
@@ -335,19 +339,19 @@ export function sharedCuttingPlan(report,module,plan,settings){
 // Only the final regionId identifies a finished detail; partNumber merely
 // identifies the detail which triggered a split and can still name a strip.
 export function cuttingOperatorSteps(sheet){
-  const cuts=sheet.cuts||[],names=new Map([['sheet','Лист']]),sources=new Map([['sheet','Лист']]),uses=new Map(cuts.map(c=>[c.input.id,c.sequence]));
+  const cuts=sheet.cuts||[],names=new Map([['sheet',documentLabel('Лист')]]),sources=new Map([['sheet',documentLabel('Лист')]]),uses=new Map(cuts.map(c=>[c.input.id,c.sequence]));
   const parts=new Map(sheet.placements.map(p=>[p.regionId,cuttingPartNumber(p.part)||p.part.name]));
   const leftovers=new Map(sheet.leftovers.map(p=>[p.id,p]));
   const directions=axis=>cuttingCutSides(sheet.origin,axis);
   const codes={справа:'П',слева:'Л',сверху:'В',снизу:'Н'};
   for(const cut of cuts)for(const [i,piece] of [cut.before,cut.after].entries())if(piece){
     const side=directions(cut.axis)[i];
-    names.set(piece.id,`З${cut.sequence}${codes[side]}`);
-    sources.set(piece.id,`После реза ${cut.sequence} · ${side}`);
+    names.set(piece.id,documentMessage`З${cut.sequence}${codes[side]}`);
+    sources.set(piece.id,documentMessage`После реза ${cut.sequence} · ${documentLabel(side)}`);
   }
-  const size=p=>`${mm(p.width)} × ${mm(p.height)} мм`;
+  const size=p=>documentMessage`${mm(p.width)} × ${mm(p.height)} мм`;
   return cuts.map(cut=>{
-    const sides=directions(cut.axis),trim=cut.stage.startsWith('trim-'),kept=cut.keep==='before'?cut.before:cut.after;
+    const sides=directions(cut.axis).map(documentLabel),trim=cut.stage.startsWith('trim-'),kept=cut.keep==='before'?cut.before:cut.after;
     const axisSize=p=>cut.axis==='x'?p.width:p.height;
     const start=cut.axis==='x'?cut.input.x:cut.input.y,end=start+axisSize(cut.input);
     const trimSide=cut.keep==='before'?1:0,keptSide=cut.keep==='before'?0:1;
@@ -357,25 +361,24 @@ export function cuttingOperatorSteps(sheet){
       const next=uses.get(piece.id),part=parts.get(piece.id),leftover=leftovers.get(piece.id);
       const scrap=leftover?.scrap===true||trim&&index===trimSide,reusable=!!leftover&&!scrap;
       return [{id:piece.id,label:names.get(piece.id),side:sides[index],width:piece.width,height:piece.height,nextCut:next??null,part:part??null,reusable,scrap,
-        text:`${sides[index][0].toUpperCase()+sides[index].slice(1)}: ${part?part+' · ':''}${size(piece)}${next?` → рез ${next}`:part?' — готовая деталь':reusable?' — остаток':scrap?' — обрезок':''}`}];
+        text:`${sides[index][0].toUpperCase()+sides[index].slice(1)}: ${part?part+' · ':''}${size(piece)}${next?documentMessage` → рез ${next}`:part?documentLabel(' — готовая деталь'):reusable?documentLabel(' — остаток'):scrap?documentLabel(' — обрезок'):''}`}];
     });
     const measure=trim?removed:axisSize(kept);
-    const action=trim?`Подрезать ${sides[trimSide]}: снять ${mm(removed)} мм вместе с пропилом. Оставить ${size(kept)}.`:
-      `Отделить ${sides[keptSide]} ${cut.axis==='x'?'ширину':'высоту'} ${mm(measure)} мм — чистый размер.`;
+    const action=trim?documentMessage`Подрезать ${sides[trimSide]}: снять ${mm(removed)} мм вместе с пропилом. Оставить ${size(kept)}.`:
+      documentMessage`Отделить ${sides[keptSide]} ${cut.axis==='x'?documentLabel('ширину'):documentLabel('высоту')} ${mm(measure)} мм — чистый размер.`;
     return {sequence:cut.sequence,inputId:cut.input.id,inputLabel:names.get(cut.input.id)||cut.input.id,inputWidth:cut.input.width,inputHeight:cut.input.height,
       axis:cut.axis,trim,measure,action,results,inputText:`${sources.get(cut.input.id)||cut.input.id}\n${size(cut.input)}`};
   });
 }
-function cutOrderRows(sheet){return cuttingOperatorSteps(sheet).map(step=>[step.sequence,step.inputText,step.action,step.results.map(r=>r.text).join('\n')]);}
-const cutOrderHeaders=['Рез','Что взять','Действие','Что получится'];
-const cutOrderWidths=[24,94,154,267];
-const cuttingCorner=origin=>cuttingOriginOnRight(origin)?'правый верхний угол':'левый верхний угол';
-const cutOrderHelp=origin=>`Начинайте с ${cuttingOriginOnRight(origin)?'правого':'левого'} верхнего угла карты. В «Что взять» указано, после какого реза и с какой стороны получен нужный кусок. Сохраняйте его до указанного шага. Размеры — в положении на карте, без пропила. Ширина — горизонтальная сторона, высота — вертикальная.`;
+const cuttingCorner=origin=>cuttingOriginOnRight(origin)?documentLabel('правый верхний угол'):documentLabel('левый верхний угол');
 
 // The split packs share one physical nesting result and the same Р… keys.
 // A maps pack keeps only drawing references and the actual cut sequence; the
 // material/part/edge inventory belongs to the separate specification.
-const cuttingQuantityText=plan=>plan.quantity>1?'Изделий: '+plan.quantity+'.':'Один экземпляр модели.';
+const cuttingQuantityText=plan=>plan.quantity>1?documentLabel('Изделий: ')+plan.quantity+'.':documentLabel('Один экземпляр модели.');
+function showCuttingSizeMode(plan){
+  return plan.sizeSettings.edgeSettingsMode==='model'||plan.sizeSettings.subtractEdges||plan.sizeSettings.jointing||plan.individuallyConfigured;
+}
 function cuttingStockFormats(group){
   const formats=new Set(group.sheets.map(sheet=>sheet.stock??group.sheet).map(stock=>[stock.length,stock.width].map(mm).join(' × ')));
   return [...formats].join(' / ')||[group.sheet.length,group.sheet.width].map(mm).join(' × ');
@@ -390,35 +393,35 @@ function* splitCuttingSections(book,plan,module,content){
   const page=title=>book.page(title,section,{width:595,height:842,moduleNumber});
   const numbers=cuttingSheetReferences(plan);
   const range=group=>group.sheets.length?numbers.get(group.sheets[0])+(group.sheets.length>1?'–'+numbers.get(group.sheets.at(-1)):''):'—';
-  if(content==='specification')yield {progress:'Раскрой · перечень материалов',run(){
-    const newPage=()=>page('Спецификация раскроя · материалы');newPage();let y=area(book.current).y+10;
-    y=flowParagraph(book,`Листов: ${plan.sheetCount}. Размещено деталей: ${plan.placedCount}. Не размещено: ${plan.unplacedCount}. Вне плитного раскроя: ${plan.excludedCount}.`,y,{size:8,newPage});
-    for(const text of [...plan.warnings,plan.sheetCount?cuttingQuantityText(plan)+' Карты Р… находятся в отдельном PDF. Начало раскроя — '+cuttingCorner(plan.origin)+' карты.':cuttingQuantityText(plan)+' Карты раскроя не сформированы; причины исключения деталей приведены ниже.'])y=flowParagraph(book,text,y,{newPage});
-    if(plan.groups.length)supplementTable(book,['Материал','Толщ., мм','Лист, мм','Карты','Деталей','Примечание'],[180,38,75,40,40,142],plan.groups.map(g=>[g.material,mm(g.thickness),cuttingStockFormats(g),range(g),g.parts.length*(plan.quantity??1),g.warnings.join('\n')||'—']),{y:y+5,newPage});
+  if(content==='specification')yield {progress:documentLabel('Раскрой · перечень материалов'),run(){
+    const newPage=()=>page(documentLabel('Спецификация раскроя · материалы'));newPage();let y=area(book.current).y+10;
+    y=flowParagraph(book,documentMessage`Листов: ${plan.sheetCount}. Размещено деталей: ${plan.placedCount}. Не размещено: ${plan.unplacedCount}. Вне плитного раскроя: ${plan.excludedCount}.`,y,{size:8,newPage});
+    for(const text of [...plan.warnings,plan.sheetCount?cuttingQuantityText(plan)+documentLabel(' Карты Р… находятся в отдельном PDF. Начало раскроя — ')+cuttingCorner(plan.origin)+documentLabel(' карты.'):cuttingQuantityText(plan)+documentLabel(' Карты раскроя не сформированы; причины исключения деталей приведены ниже.')])y=flowParagraph(book,text,y,{newPage});
+    if(plan.groups.length)supplementTable(book,[documentLabel('Материал'),documentLabel('Толщ., мм'),documentLabel('Лист, мм'),documentLabel('Карты'),documentLabel('Деталей'),documentLabel('Примечание')],[180,38,75,40,40,142],plan.groups.map(g=>[g.material,mm(g.thickness),cuttingStockFormats(g),range(g),g.parts.length*(plan.quantity??1),g.warnings.join('\n')||'—']),{y:y+5,newPage});
   }};
   for(const group of plan.groups)for(const sheet of group.sheets){
     const id=numbers.get(sheet);
     if(content==='specification'){
-      yield {progress:`Спецификация раскроя ${id}`,run(){
-        const newPage=()=>page(`${id} · Спецификация раскроя · продолжение`);
-        page(`${id} · Спецификация раскроя`);let y=area(book.current).y+8;
-        y=flowParagraph(book,`${group.material} · ${mm(group.thickness)} мм · лист ${mm((sheet.stock??group.sheet).length)} × ${mm((sheet.stock??group.sheet).width)} мм`,y,{size:8,newPage});
-        y=flowParagraph(book,`Размеры и стороны кромки — в положении заготовки на карте ${id}: ширина — по горизонтали, высота — по вертикали.`,y,{newPage});
-        if(plan.sizeSettings.subtractEdges||plan.sizeSettings.jointing||plan.individuallyConfigured)y=flowParagraph(book,`Размеры заготовок: ${plan.sizeModeLabel}.`,y,{newPage});
-        supplementTable(book,['Поз.','Деталь','Ширина на карте, мм','Высота на карте, мм','Кол.','Кр. Л','Кр. П','Кр. низ','Кр. верх','Примечание'],[38,140,43,43,25,38,38,38,38,101],cuttingRows(sheet,group),{y:y+4,newPage,compact:true});
+      yield {progress:documentMessage`Спецификация раскроя ${id}`,run(){
+        const newPage=()=>page(documentMessage`${id} · Спецификация раскроя · продолжение`);
+        page(documentMessage`${id} · Спецификация раскроя`);let y=area(book.current).y+8;
+        y=flowParagraph(book,documentMessage`${group.material} · ${mm(group.thickness)} мм · лист ${mm((sheet.stock??group.sheet).length)} × ${mm((sheet.stock??group.sheet).width)} мм`,y,{size:8,newPage});
+        y=flowParagraph(book,documentMessage`Размеры и стороны кромки — в положении заготовки на карте ${id}: ширина — по горизонтали, высота — по вертикали.`,y,{newPage});
+        if(showCuttingSizeMode(plan))y=flowParagraph(book,documentMessage`Размеры заготовок: ${plan.sizeModeLabel}.`,y,{newPage});
+        supplementTable(book,[documentLabel('Поз.'),documentLabel('Деталь'),documentLabel('Ширина на карте, мм'),documentLabel('Высота на карте, мм'),documentLabel('Кол.'),documentLabel('Кр. Л'),documentLabel('Кр. П'),documentLabel('Кр. низ'),documentLabel('Кр. верх'),documentLabel('Примечание')],[38,140,43,43,25,38,38,38,38,101],cuttingRows(sheet,group),{y:y+4,newPage,compact:true});
       }};
       continue;
     }
-    yield {progress:`Карта раскроя ${id}`,run(){
-      const title=`${id} · Карта раскроя · лист ${sheet.number} из ${group.sheets.length}`,newMeta=()=>page(`${id} · Материал и параметры · продолжение`);
+    yield {progress:documentMessage`Карта раскроя ${id}`,run(){
+      const title=documentMessage`${id} · Карта раскроя · лист ${sheet.number} из ${group.sheets.length}`,newMeta=()=>page(documentMessage`${id} · Материал и параметры · продолжение`);
       page(title);let a=area(book.current),top=a.y+8;
-      top=flowParagraph(book,`${group.material} · ${mm(group.thickness)} мм`,top,{size:8,newPage:newMeta});
-      top=flowParagraph(book,`Лист ${mm((sheet.stock??group.sheet).length)} × ${mm((sheet.stock??group.sheet).width)} мм · пропил ${mm((sheet.stock??group.sheet).kerf)} мм · обрезка ${mm((sheet.stock??group.sheet).trim)} мм. Заполнение: ${(sheet.utilization*100).toFixed(1).replace('.',',')}%.`,top,{newPage:newMeta});
-      if(plan.sizeSettings.subtractEdges||plan.sizeSettings.jointing||plan.individuallyConfigured)top=flowParagraph(book,`Размеры заготовок: ${plan.sizeModeLabel}.`,top,{newPage:newMeta});
-      top=flowParagraph(book,`${cuttingSheetGrainLabel(sheet,sheet.stock??group.sheet)}. Тёмный контур обозначает заготовку. Чёрные линии внутри деталей показывают кромки. Штриховка показывает остатки. Размеры указаны вдоль сторон.`,top,{newPage:newMeta});
-      top=flowParagraph(book,'Начало — '+cuttingCorner(sheet.origin)+' карты. Таблицы деталей — в отдельном PDF спецификации раскроя; порядок резов по заготовкам — после этой карты.',top,{newPage:newMeta});
+      top=flowParagraph(book,documentMessage`${group.material} · ${mm(group.thickness)} мм`,top,{size:8,newPage:newMeta});
+      top=flowParagraph(book,documentMessage`Лист ${mm((sheet.stock??group.sheet).length)} × ${mm((sheet.stock??group.sheet).width)} мм · пропил ${mm((sheet.stock??group.sheet).kerf)} мм · обрезка ${mm((sheet.stock??group.sheet).trim)} мм. Заполнение: ${(sheet.utilization*100).toFixed(1).replace('.',',')}%.`,top,{newPage:newMeta});
+      if(showCuttingSizeMode(plan))top=flowParagraph(book,documentMessage`Размеры заготовок: ${plan.sizeModeLabel}.`,top,{newPage:newMeta});
+      top=flowParagraph(book,documentMessage`${cuttingSheetGrainLabel(sheet,sheet.stock??group.sheet)}. Тёмный контур обозначает заготовку. Чёрные линии внутри деталей показывают кромки. Штриховка показывает остатки. Размеры указаны вдоль сторон.`,top,{newPage:newMeta});
+      top=flowParagraph(book,documentLabel('Начало — ')+cuttingCorner(sheet.origin)+documentLabel(' карты. Таблицы деталей — в отдельном PDF спецификации раскроя.'),top,{newPage:newMeta});
       a=area(book.current);if(a.bottom-top<220){page(title);a=area(book.current);top=a.y+8;}
-      if(a.bottom-top<220)throw Error('Недостаточно места для карты раскроя. Сократите текст штампа.');
+      if(a.bottom-top<220)throw Error(documentLabel('Недостаточно места для карты раскроя. Сократите текст штампа.'));
       const mapHeight=Math.min(470,(a.bottom-top)*.76);let pending=[];
       drawCuttingSheet(book,group,sheet,{x:a.x,y:top+2,w:a.width,h:mapHeight,onUnplacedDimensions:records=>{pending=records;}});
       let tableTop=top+mapHeight+6,freshReferencesPage=false;
@@ -428,60 +431,55 @@ function* splitCuttingSections(book,plan,module,content){
           if(cuttingDimensionReferences(book,pending.slice(0,count),{x:a.x,y:tableTop,width:a.width,draw:false})>a.bottom-4)break;
           take=count;if(count===pending.length)break;
         }
-        if(!take&&freshReferencesPage)throw Error('Недостаточно места для сносок размеров. Сократите текст штампа.');
+        if(!take&&freshReferencesPage)throw Error(documentLabel('Недостаточно места для сносок размеров. Сократите текст штампа.'));
         if(take){tableTop=cuttingDimensionReferences(book,pending.slice(0,take),{x:a.x,y:tableTop,width:a.width});pending=pending.slice(take);}
         if(pending.length){
-          page(`${id} · Карта раскроя · сноски размеров · продолжение`);a=area(book.current);top=a.y+8;
+          page(documentMessage`${id} · Карта раскроя · сноски размеров · продолжение`);a=area(book.current);top=a.y+8;
           const repeatedHeight=Math.min(220,(a.bottom-top)*.4);
           drawCuttingSheet(book,group,sheet,{x:a.x,y:top,w:a.width,h:repeatedHeight});tableTop=top+repeatedHeight+6;freshReferencesPage=true;
-          if(!take&&a.bottom-tableTop<30)throw Error('Недостаточно места для сносок размеров. Сократите текст штампа.');
+          if(!take&&a.bottom-tableTop<30)throw Error(documentLabel('Недостаточно места для сносок размеров. Сократите текст штампа.'));
         }
       }
     }};
-    if(sheet.cuts?.length)yield {progress:`Порядок резов ${id}`,run(){
-      const newPage=()=>page(`${id} · Порядок резов · продолжение`);page(`${id} · Порядок резов`);
-      let y=flowParagraph(book,cutOrderHelp(sheet.origin),area(book.current).y+8,{newPage});
-      supplementTable(book,cutOrderHeaders,cutOrderWidths,cutOrderRows(sheet),{y:y+4,newPage,fontSize:7});
-    }};
   }
   const omitted=[...plan.unplaced,...plan.excluded];
-  if(content==='specification'&&omitted.length)yield {progress:'Раскрой · не включённые детали',run(){
-    const newPage=()=>page('Раскрой · не включённые детали');newPage();
-    supplementTable(book,['Поз.','Деталь / материал','Размер, мм','Причина'],[40,235,95,165],omitted.map(({part,reason})=>[cuttingPartNumber(part),`${part.name}\n${part.material}`,part.dimensions?.map(mm).join(' × ')||'—',reason]),{y:area(book.current).y+8,newPage});
+  if(content==='specification'&&omitted.length)yield {progress:documentLabel('Раскрой · не включённые детали'),run(){
+    const newPage=()=>page(documentLabel('Раскрой · не включённые детали'));newPage();
+    supplementTable(book,[documentLabel('Поз.'),documentLabel('Деталь / материал'),documentLabel('Размер, мм'),documentLabel('Причина')],[40,235,95,165],omitted.map(({part,reason})=>[cuttingPartNumber(part),`${part.name}\n${part.material}`,part.dimensions?.map(mm).join(' × ')||'—',reason]),{y:area(book.current).y+8,newPage});
   }};
 }
 
 // Sections are shared by the synchronous API and cancellable UI orchestration.
 // Each physical sheet has one document-wide key, retained on continuations.
 function* cuttingSections(book,plan,module,content='all'){
-  if(!['all','maps','specification'].includes(content))throw Error('Неизвестный состав документов раскроя.');
-  if(content==='maps'&&!plan.groups.length)throw Error('Нет включённых материалов для раскроя. Отметьте нужные материалы в настройках.');
+  if(!['all','maps','specification'].includes(content))throw Error(documentLabel('Неизвестный состав документов раскроя.'));
+  if(content==='maps'&&!plan.groups.length)throw Error(documentLabel('Нет включённых материалов для раскроя. Отметьте нужные материалы в настройках.'));
   if(content!=='all'){yield* splitCuttingSections(book,plan,module,content);return;}
   const moduleNumber=module?.number||'',page=(title,section='cutting')=>book.page(title,section,{width:595,height:842,moduleNumber});
   const numbers=new Map();let serial=0;
   for(const group of plan.groups)for(const sheet of group.sheets)numbers.set(sheet,`Р${++serial}`);
   const range=group=>group.sheets.length?numbers.get(group.sheets[0])+(group.sheets.length>1?'–'+numbers.get(group.sheets.at(-1)):''):'—';
-  yield {progress:'Раскрой · перечень материалов',run(){
-    const newPage=()=>page('Предварительный раскрой · материалы');newPage();let y=area(book.current).y+10;
-    y=flowParagraph(book,`Листов: ${plan.sheetCount}. Размещено деталей: ${plan.placedCount}. Не размещено: ${plan.unplacedCount}. Вне плитного раскроя: ${plan.excludedCount}.`,y,{size:8,newPage});
-    for(const text of [...plan.warnings,cuttingQuantityText(plan)+' Начало раскроя — '+cuttingCorner(plan.origin)+' листа. Размеры на карте учитывают поворот; исходные размеры сохраняются в чертежах.'])y=flowParagraph(book,text,y,{newPage});
-    supplementTable(book,['Материал','Толщ., мм','Лист, мм','Карты','Деталей','Примечание'],[180,38,75,40,40,142],plan.groups.map(g=>[g.material,mm(g.thickness),cuttingStockFormats(g),range(g),g.parts.length*(plan.quantity??1),g.warnings.join('\n')||'—']),{y:y+5,newPage});
+  yield {progress:documentLabel('Раскрой · перечень материалов'),run(){
+    const newPage=()=>page(documentLabel('Предварительный раскрой · материалы'));newPage();let y=area(book.current).y+10;
+    y=flowParagraph(book,documentMessage`Листов: ${plan.sheetCount}. Размещено деталей: ${plan.placedCount}. Не размещено: ${plan.unplacedCount}. Вне плитного раскроя: ${plan.excludedCount}.`,y,{size:8,newPage});
+    for(const text of [...plan.warnings,cuttingQuantityText(plan)+documentLabel(' Начало раскроя — ')+cuttingCorner(plan.origin)+documentLabel(' листа. Размеры на карте учитывают поворот; исходные размеры сохраняются в чертежах.')])y=flowParagraph(book,text,y,{newPage});
+    supplementTable(book,[documentLabel('Материал'),documentLabel('Толщ., мм'),documentLabel('Лист, мм'),documentLabel('Карты'),documentLabel('Деталей'),documentLabel('Примечание')],[180,38,75,40,40,142],plan.groups.map(g=>[g.material,mm(g.thickness),cuttingStockFormats(g),range(g),g.parts.length*(plan.quantity??1),g.warnings.join('\n')||'—']),{y:y+5,newPage});
   }};
   for(const group of plan.groups){
     for(const sheet of group.sheets){
-      const id=numbers.get(sheet),title=`${id} · Карта раскроя · лист ${sheet.number} из ${group.sheets.length}`;
-      yield {progress:`Карта раскроя ${id}`,run(){
+      const id=numbers.get(sheet),title=documentMessage`${id} · Карта раскроя · лист ${sheet.number} из ${group.sheets.length}`;
+      yield {progress:documentMessage`Карта раскроя ${id}`,run(){
         page(title);let a=area(book.current),top=a.y+8;
-        const newMeta=()=>page(`${id} · Материал и параметры · продолжение`);
-        top=flowParagraph(book,`${group.material} · ${mm(group.thickness)} мм`,top,{size:8,newPage:newMeta});
-        top=flowParagraph(book,`Лист ${mm((sheet.stock??group.sheet).length)} × ${mm((sheet.stock??group.sheet).width)} мм · пропил ${mm((sheet.stock??group.sheet).kerf)} мм · обрезка ${mm((sheet.stock??group.sheet).trim)} мм. Заполнение: ${(sheet.utilization*100).toFixed(1).replace('.',',')}%.`,top,{newPage:newMeta});
-        if(plan.sizeSettings.subtractEdges||plan.sizeSettings.jointing||plan.individuallyConfigured)top=flowParagraph(book,`Размеры заготовок: ${plan.sizeModeLabel}.`,top,{newPage:newMeta});
-        top=flowParagraph(book,`${cuttingSheetGrainLabel(sheet,sheet.stock??group.sheet)}. Тёмная граница — заготовка; светлые линии — контуры и вырезы; серые промежутки — пропил и обрезка; штриховка — остаток.`,top,{newPage:newMeta});
-        top=flowParagraph(book,'Чёрные линии внутри деталей показывают кромки. Ширина указана по горизонтали, высота по вертикали. Для мелких деталей размеры вынесены в сноски по номерам рядом с картой. Стрелка показывает направление текстуры.',top,{newPage:newMeta});
-        top=flowParagraph(book,'Начало — '+cuttingCorner(sheet.origin)+' карты. Резы — по заготовкам в таблице этой карты.',top,{newPage:newMeta});
+        const newMeta=()=>page(documentMessage`${id} · Материал и параметры · продолжение`);
+        top=flowParagraph(book,documentMessage`${group.material} · ${mm(group.thickness)} мм`,top,{size:8,newPage:newMeta});
+        top=flowParagraph(book,documentMessage`Лист ${mm((sheet.stock??group.sheet).length)} × ${mm((sheet.stock??group.sheet).width)} мм · пропил ${mm((sheet.stock??group.sheet).kerf)} мм · обрезка ${mm((sheet.stock??group.sheet).trim)} мм. Заполнение: ${(sheet.utilization*100).toFixed(1).replace('.',',')}%.`,top,{newPage:newMeta});
+        if(showCuttingSizeMode(plan))top=flowParagraph(book,documentMessage`Размеры заготовок: ${plan.sizeModeLabel}.`,top,{newPage:newMeta});
+        top=flowParagraph(book,documentMessage`${cuttingSheetGrainLabel(sheet,sheet.stock??group.sheet)}. Тёмная граница — заготовка; светлые линии — контуры и вырезы; серые промежутки — пропил и обрезка; штриховка — остаток.`,top,{newPage:newMeta});
+        top=flowParagraph(book,documentLabel('Чёрные линии внутри деталей показывают кромки. Ширина указана по горизонтали, высота по вертикали. Для мелких деталей размеры вынесены в сноски по номерам рядом с картой. Стрелка показывает направление текстуры.'),top,{newPage:newMeta});
+        top=flowParagraph(book,documentLabel('Начало — ')+cuttingCorner(sheet.origin)+documentLabel(' карты.'),top,{newPage:newMeta});
         a=area(book.current);
         if(a.bottom-top<220){page(title);a=area(book.current);top=a.y+8;}
-        if(a.bottom-top<220)throw Error('Недостаточно места для карты раскроя. Сократите текст штампа.');
+        if(a.bottom-top<220)throw Error(documentLabel('Недостаточно места для карты раскроя. Сократите текст штампа.'));
         const mapHeight=Math.min(285,(a.bottom-top)*.48);
         let unplacedDimensions=[];
         drawCuttingSheet(book,group,sheet,{x:a.x,y:top+2,w:a.width,h:mapHeight,onUnplacedDimensions:records=>{unplacedDimensions=records;}});
@@ -499,15 +497,15 @@ function* cuttingSections(book,plan,module,content='all'){
           }
           if(take){tableTop=cuttingDimensionReferences(book,unplacedDimensions.slice(0,take),{x:a.x,y:tableTop,width:a.width});unplacedDimensions=unplacedDimensions.slice(take);}
           if(unplacedDimensions.length){
-            page(`${id} · Карта раскроя · сноски размеров · продолжение`);a=area(book.current);top=a.y+8;
+            page(documentMessage`${id} · Карта раскроя · сноски размеров · продолжение`);a=area(book.current);top=a.y+8;
             const repeatedHeight=Math.min(220,(a.bottom-top)*.4);
             drawCuttingSheet(book,group,sheet,{x:a.x,y:top,w:a.width,h:repeatedHeight});tableTop=top+repeatedHeight+6;
           }
         }
-        const continuation=()=>page(`${id} · Спецификация · продолжение`);
-        tableTop=supplementTable(book,['Поз.','Деталь','Ширина на карте, мм','Высота на карте, мм','Кол.','Кр. Л','Кр. П','Кр. низ','Кр. верх','Примечание'],[38,140,43,43,25,38,38,38,38,101],cuttingRows(sheet,group),{y:tableTop,newPage:continuation,compact:true});
+        const continuation=()=>page(documentMessage`${id} · Спецификация · продолжение`);
+        tableTop=supplementTable(book,[documentLabel('Поз.'),documentLabel('Деталь'),documentLabel('Ширина на карте, мм'),documentLabel('Высота на карте, мм'),documentLabel('Кол.'),documentLabel('Кр. Л'),documentLabel('Кр. П'),documentLabel('Кр. низ'),documentLabel('Кр. верх'),documentLabel('Примечание')],[38,140,43,43,25,38,38,38,38,101],cuttingRows(sheet,group),{y:tableTop,newPage:continuation,compact:true});
         while(deferredDimensions.length){
-          page(`${id} · Карта раскроя · сноски размеров · продолжение`);a=area(book.current);top=a.y+8;
+          page(documentMessage`${id} · Карта раскроя · сноски размеров · продолжение`);a=area(book.current);top=a.y+8;
           const repeatedHeight=Math.min(220,(a.bottom-top)*.4);
           drawCuttingSheet(book,group,sheet,{x:a.x,y:top,w:a.width,h:repeatedHeight});tableTop=top+repeatedHeight+6;
           let take=0;
@@ -515,21 +513,16 @@ function* cuttingSections(book,plan,module,content='all'){
             if(cuttingDimensionReferences(book,deferredDimensions.slice(0,count),{x:a.x,y:tableTop,width:a.width,draw:false})>a.bottom-4)break;
             take=count;if(count===deferredDimensions.length)break;
           }
-          if(!take)throw Error('Недостаточно места для сносок размеров. Сократите текст штампа.');
+          if(!take)throw Error(documentLabel('Недостаточно места для сносок размеров. Сократите текст штампа.'));
           tableTop=cuttingDimensionReferences(book,deferredDimensions.slice(0,take),{x:a.x,y:tableTop,width:a.width});deferredDimensions=deferredDimensions.slice(take);
-        }
-        if(sheet.cuts?.length){
-          const cutPage=()=>page(`${id} · Порядок резов · продолжение`);
-          tableTop=flowParagraph(book,`Порядок резов. ${cutOrderHelp(sheet.origin)}`,tableTop+12,{newPage:cutPage});
-          supplementTable(book,cutOrderHeaders,cutOrderWidths,cutOrderRows(sheet),{y:tableTop,newPage:cutPage,fontSize:7});
         }
       }};
     }
   }
   const omitted=[...plan.unplaced,...plan.excluded];
-  if(omitted.length)yield {progress:'Раскрой · не включённые детали',run(){
-    const newPage=()=>page('Раскрой · не включённые детали');newPage();
-    supplementTable(book,['Поз.','Деталь / материал','Размер, мм','Причина'],[40,235,95,165],omitted.map(({part,reason})=>[cuttingPartNumber(part),`${part.name}\n${part.material}`,part.dimensions?.map(mm).join(' × ')||'—',reason]),{y:area(book.current).y+8,newPage});
+  if(omitted.length)yield {progress:documentLabel('Раскрой · не включённые детали'),run(){
+    const newPage=()=>page(documentLabel('Раскрой · не включённые детали'));newPage();
+    supplementTable(book,[documentLabel('Поз.'),documentLabel('Деталь / материал'),documentLabel('Размер, мм'),documentLabel('Причина')],[40,235,95,165],omitted.map(({part,reason})=>[cuttingPartNumber(part),`${part.name}\n${part.material}`,part.dimensions?.map(mm).join(' × ')||'—',reason]),{y:area(book.current).y+8,newPage});
   }};
 }
 
@@ -547,19 +540,19 @@ export async function appendCuttingDocumentPages(book,report,{module=null,conten
 
 function frameRecords(report,module){return report.frameFacades?.filter(r=>module==='all'||r.moduleNumber===module)||collectFrameFacadeDrawings(report,{module});}
 function appendFrameRecord(book,record){
-  const page=continued=>book.page(`${record.number} · Рамочный фасад${continued?' · продолжение':''}`,'frame-facades',{width:595,height:842,moduleNumber:record.moduleNumber});
+  const page=continued=>book.page(documentMessage`${record.number} · Рамочный фасад${continued?documentLabel(' · продолжение'):''}`,'frame-facades',{width:595,height:842,moduleNumber:record.moduleNumber});
   const newPage=()=>page(true);page(false);let a=area(book.current),y=a.y+8;
   y=flowParagraph(book,`${record.moduleNumber} · ${record.moduleName} · ${record.material}`,y,{size:8,newPage});
-  y=flowParagraph(book,`${record.viewLabel.replace(/[.\s]+$/,'')}. Все размеры в мм. П… — центры присадки петель.`,y,{newPage});
+  y=flowParagraph(book,documentMessage`${record.viewLabel.replace(/[.\s]+$/,'')}. Все размеры в мм. П… — центры присадки петель.`,y,{newPage});
   a=area(book.current);
   if(a.bottom-y<200){newPage();a=area(book.current);y=a.y+8;}
-  if(a.bottom-y<200)throw Error('Недостаточно места для чертежа фасада. Сократите текст штампа.');
+  if(a.bottom-y<200)throw Error(documentLabel('Недостаточно места для чертежа фасада. Сократите текст штампа.'));
   const h=Math.min(335,(a.bottom-y)*.55);
   drawFrameFacade(book,record,{x:a.x,y:y+5,w:a.width,h});y+=h+15;
   for(const warning of record.warnings)y=flowParagraph(book,warning,y,{newPage});
-  if(record.hingeCenters?.length)supplementTable(book,['Петля','Деталь','Слева','Справа','Снизу','Сверху','Центр присадки / петля'],[35,42,44,44,44,44,202],record.hingeCenters.map(h=>[
+  if(record.hingeCenters?.length)supplementTable(book,[documentLabel('Петля'),documentLabel('Деталь'),documentLabel('Слева'),documentLabel('Справа'),documentLabel('Снизу'),documentLabel('Сверху'),documentLabel('Центр присадки / петля')],[35,42,44,44,44,44,202],record.hingeCenters.map(h=>[
     h.number,h.partNumber,mm(h.left),mm(h.right),mm(h.bottom),mm(h.top),
-    [h.source==='mounting-pair'?`Центр пары · межосевое ${mm(h.spacing)} мм`:`Центр чашки Ø${mm(h.diameter)} мм`,h.name].filter(Boolean).join('\n')
+    [h.source==='mounting-pair'?documentMessage`Центр пары · межосевое ${mm(h.spacing)} мм`:documentMessage`Центр чашки Ø${mm(h.diameter)} мм`,h.name].filter(Boolean).join('\n')
   ]),{y:y+5,newPage});
 }
 
@@ -569,17 +562,17 @@ export function appendFrameFacadePages(book,report,{module='all'}={}){
 
 export async function appendDocumentSupplements(book,report,{module='all',includeFrameFacades=false,includeCuttingPlans=false,cutting={},tick=async()=>{}}={}){
   const selected=module==='all'?null:report.modules.find(m=>m.number===module);
-  if(module!=='all'&&!selected)throw Error('Выберите модуль для комплекта.');
+  if(module!=='all'&&!selected)throw Error(documentLabel('Выберите модуль для комплекта.'));
   if(includeFrameFacades){
-    await tick('Чертежи рамочных фасадов');
-    for(const record of frameRecords(report,module)){await tick(`${record.number} · Рамочный фасад`);appendFrameRecord(book,record);}
+    await tick(documentLabel('Чертежи рамочных фасадов'));
+    for(const record of frameRecords(report,module)){await tick(documentMessage`${record.number} · Рамочный фасад`);appendFrameRecord(book,record);}
   }
   if(collectSpecialPanels(report,{module}).length){
-    await tick('Столешницы и пристенки · размеры и вырезы');
+    await tick(documentLabel('Столешницы и пристенки · размеры и вырезы'));
     appendSpecialPanelPages(book,report,{module});
   }
   if(includeCuttingPlans){
-    await tick('Карты раскроя и спецификации');
+    await tick(documentLabel('Карты раскроя и спецификации'));
     await appendCuttingDocumentPages(book,report,{...cutting,module:selected,tick});
   }
 }

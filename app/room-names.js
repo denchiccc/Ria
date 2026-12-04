@@ -1,6 +1,6 @@
-// Whole words only. A cabinet's back/side, shelf and false floor are parts
-// even when the name mentions a wall or a floor.
-const furnitureName=/(?:^|[^\p{L}])(?:шкаф(?:а|у|ы|ов|ом|чик(?:а)?)?|тумб(?:а|ы|у|очка)|комод(?:а|ы)?|стеллаж(?:а|и)?|модул(?:ь|я|и|ей)|ящик(?:а|и|ов)?|корпус(?:а|ы|ов)?|гарнитур(?:а|ы)?|полк(?:а|и|у)|фасад(?:а|ы)?|боковин(?:а|ы|у)|cabinet(?:s)?|drawer(?:s)?|shelf|shelves)(?=$|[^\p{L}])/iu;
+// «Пол.» abbreviates «Полка», including numbered names such as «Пол.1».
+// Match other furniture terms as whole words.
+const furnitureName=/^[\s_]*пол\.|(?:^|[^\p{L}])(?:шкаф(?:а|у|ы|ов|ом|чик(?:а)?)?|тумб(?:а|ы|у|очка)|комод(?:а|ы)?|стеллаж(?:а|и)?|модул(?:ь|я|и|ей)|ящик(?:а|и|ов)?|корпус(?:а|ы|ов)?|гарнитур(?:а|ы)?|полк(?:а|и|у)|фасад(?:а|ы)?|боковин(?:а|ы|у)|cabinet(?:s)?|drawer(?:s)?|shelf|shelves)(?=$|[^\p{L}])/iu;
 const roomNames=[
   ['wall',/^(?:(?:(?:наружная|внутренняя|левая|правая|задняя) стена|(?:наружные|внутренние) стены)|стен[аы]|walls?)(?=$|[\s_\-–—№#\d.(\[:])/iu],
   ['floor',/^(?:пол(?:ы)?|покрытие пола|напольное покрытие|floors?)(?=$|[\s_\-–—№#\d.(\[:])/iu],
@@ -26,14 +26,18 @@ function hasFurnitureChildren(node){
   return false;
 }
 export function namedRoomKind(node){
-  const kind=roomNameKind(node?.name);
+  const kind=roomNameKind(node?.name)??(
+    node?.userData?.type===2004&&/^(?:визуализация|visualization)$/iu.test(node.parent?.name?.trim()??'')
+      ?roomNameKind(node.userData.drawing?.material):null
+  );
   if(!kind)return null;
   for(let parent=node;parent;parent=parent.parent){
     if(parent.userData?.type===4001||parent.userData?.category==='hardware'||(parent===node||parent.parent)&&furnitureName.test(parent.name))return null;
   }
-  // "Помещение" can be a project folder that also holds actual modules.
-  // In mixed folders the individually named walls and floor still qualify.
-  if(kind==='room'&&(node.userData?.category==='part'||hasFurnitureChildren(node)))return null;
+  // Named room and wall folders can contain furniture along that wall.
+  // Their separately named wall and floor geometry remains room context.
+  if(kind==='room'&&node.userData?.category==='part')return null;
+  if((kind==='room'||node.userData?.category==='group')&&hasFurnitureChildren(node))return null;
   return kind;
 }
 export function isDrawingFloor(node){for(let n=node;n;n=n.parent)if(namedRoomKind(n)==='floor')return true;return false;}

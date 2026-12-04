@@ -8,15 +8,15 @@ export function arAnimationSnapshot(source){
   const copies=new Map();
   function copy(node){
     const clone=node.isMesh?new THREE.Mesh(node.geometry,node.material):new THREE.Group();
-    clone.name=node.name;clone.userData={animation:node.userData.animation};
+    clone.name=node.name;clone.uuid=node.uuid;clone.userData={...node.userData};
     clone.position.fromArray(node.userData.originalPosition||node.position.toArray());
     clone.quaternion.fromArray(node.userData.originalQuaternion||node.quaternion.toArray());
     clone.scale.copy(node.scale);copies.set(node,clone);
     for(const child of node.children)clone.add(copy(child));return clone;
   }
   const root=copy(source),controller=new ModelAnimations(root);
-  const entries=new Set(controller.entries.map(e=>e.node));
-  const owner=node=>{for(let p=node;p;p=p.parent)if(entries.has(copies.get(p)))return p;return null;};
+  const originals=new Map([...copies].filter(([node])=>node.userData.animation).map(([node,clone])=>[clone,node]));
+  const owner=node=>originals.get(controller.entryForObject(copies.get(node))?.node)||null;
   return {root,copies,controller,owner};
 }
 

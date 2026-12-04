@@ -7,3 +7,5 @@
 #new-model-dialog .form-error{margin-top:12px}
 #new-model-dialog .form-field{margin-top:8px}.view-heading{max-width:calc(100% - 92px)}
 @media(max-width:900px){.header .account-profile{max-width:none;justify-content:flex-start}.model-price-badge{font-size:12px;padding:6px 9px}}
+.account-profile{text-decoration:none}
+.account-profile:hover .account-person small{text-decoration:underline}

@@ -6,6 +6,7 @@ import {hiddenOperation} from './drawing-xray.js';
 import {nearestHoleTarget} from './drawing-pick.js';
 import {bandsInView,bandNote} from './drawing-bands.js';
 import {holeDimensionReferences} from './drawing-dimensions.js';
+import {drawingFastenerLabels,fastenerDimensions,nativeFastenerLookup} from './drawing-fastener-dimensions.js';
 import {machiningType,machiningBounds,remainingThickness,machiningRadii,boundaryLengths} from './drawing-machining.js';
 import {isDrawingFloor} from './room-names.js';
 import {hardwareContourMaterial} from './hardware-contours.js';
@@ -19,7 +20,7 @@ const layerCheckbox=(key,label)=>`<label><input type="checkbox" data-layer="${ke
 export class PartDrawings {
   constructor({invalidate,focusSide}) {
     this.invalidate=invalidate; this.focusSide=focusSide; this.parts=[];this.picker=null;this.part=null;this.side='A';this.selected=null;this.zoom=1;this.xray=false;
-    this.nearestEdges=false;this.allHoleDimensions=false;this.dimensionHoleIds=null;
+    this.nearestEdges=false;this.allHoleDimensions=false;this.dimensionHoleIds=null;this.fastenerDimension='';this.fastenerHoleIds=null;
     this.savingPng=false;
     this.hoverScene=new THREE.Scene();
     const hoverStyle={color:0xf2bc45,transparent:true,opacity:.85,depthWrite:false,toneMapped:false};
@@ -47,6 +48,8 @@ export class PartDrawings {
           <section id="drawing-panel-dimensions" class="drawing-tab-panel" role="tabpanel" aria-labelledby="drawing-tab-dimensions" hidden>
             <label class="drawing-xray-toggle"><input id="drawing-nearest-edges" type="checkbox"> Центры от ближайших краёв</label>
             <button id="drawing-all-hole-dimensions" type="button" class="button secondary drawing-all-hole-dimensions" aria-pressed="false">Показать все размеры присадки</button>
+            <label for="drawing-fastener-dimensions">Размеры по типу крепежа</label>
+            <select id="drawing-fastener-dimensions" aria-controls="drawing-svg"><option value="">Выберите тип крепежа</option></select>
             <button id="drawing-pick-dimensions" type="button" class="button secondary drawing-all-hole-dimensions" aria-pressed="false" aria-controls="drawing-svg">Выбрать размеры</button>
             <button id="drawing-clear-dimensions" type="button" class="button secondary" hidden>Очистить выбор</button>
             <button id="drawing-save-png" type="button" class="button primary">Скачать PNG</button>
@@ -92,7 +95,7 @@ export class PartDrawings {
       tabs[next].focus();
     };
     const activeSelect=$('drawing-active-operation');
-    activeSelect.onchange=()=>{this.dimensionHoleIds=null;this.allHoleDimensions=false;this.selected=activeSelect.value||null;this.render();};
+    activeSelect.onchange=()=>{this.fastenerDimension='';this.dimensionHoleIds=null;this.allHoleDimensions=false;this.selected=activeSelect.value||null;this.render();};
     dialog.querySelectorAll('[data-layer]').forEach(input=>{input.checked=this.layers[input.dataset.layer];input.onchange=()=>{this.layers[input.dataset.layer]=input.checked;try{localStorage.setItem('bazisview.drawing.layers',JSON.stringify(this.layers));}catch{}this.render();};});
     const zoomSelected=$('drawing-zoom-selected');
     zoomSelected.onclick=()=>{if(!this.selected)return;this.setZoom(4);const target=$('drawing-svg').querySelector(`[data-operation="${this.selected}"]`),paper=$('drawing-paper');if(target){const a=target.getBoundingClientRect(),b=paper.getBoundingClientRect();paper.scrollBy(a.x+a.width/2-b.x-b.width/2,a.y+a.height/2-b.y-b.height/2);paper.scrollIntoView({block:'start'});}};
@@ -100,6 +103,7 @@ export class PartDrawings {
     $('drawing-nearest-edges').onchange=()=>{this.nearestEdges=$('drawing-nearest-edges').checked;try{localStorage.setItem('bazisview.drawing.nearestEdges',String(this.nearestEdges));}catch{}this.render();};
     const allDimensions=$('drawing-all-hole-dimensions');
     allDimensions.onclick=()=>{
+      this.fastenerDimension='';
       this.dimensionHoleIds=null;
       this.allHoleDimensions=!this.allHoleDimensions;
       this.selected=null;
@@ -107,7 +111,15 @@ export class PartDrawings {
       if(this.allHoleDimensions&&!filterShowsHoles(filter.value))filter.value='hole';
       this.render();
     };
+    $('drawing-fastener-dimensions').onchange=event=>{
+      this.fastenerDimension=event.target.value;
+      this.dimensionHoleIds=null;this.allHoleDimensions=false;this.selected=null;
+      const filter=$('drawing-filter');
+      if(this.fastenerDimension&&!filterShowsHoles(filter.value))filter.value='hole';
+      this.render();
+    };
     $('drawing-pick-dimensions').onclick=()=>{
+      this.fastenerDimension='';
       this.dimensionHoleIds=this.dimensionHoleIds?null:new Set();
       this.allHoleDimensions=false;this.selected=null;
       const filter=$('drawing-filter');
@@ -130,7 +142,7 @@ export class PartDrawings {
     $('drawing-close').onclick=()=>dialog.close();
     dialog.addEventListener('close',()=>{this.picker?.clearSelection();this.invalidate();});
     $('drawing-part').onchange=e=>this.show(this.parts[Number(e.target.value)]);
-    $('drawing-filter').onchange=()=>{if(!filterShowsHoles($('drawing-filter').value)){this.allHoleDimensions=false;this.dimensionHoleIds=null;}this.render();};
+    $('drawing-filter').onchange=()=>{if(!filterShowsHoles($('drawing-filter').value)){this.fastenerDimension='';this.allHoleDimensions=false;this.dimensionHoleIds=null;}this.render();};
     const selectSide=side=>{if(side!==this.side)this.dimensionHoleIds=null;this.side=side;this.selected=null;this.render();};
     $('drawing-sides').onclick=e=>{const side=e.target.closest('[data-side]')?.dataset.side;if(side)selectSide(side);};
     $('drawing-side').onchange=e=>selectSide(e.target.value);
@@ -154,6 +166,7 @@ export class PartDrawings {
           if(chosen?.kind!=='hole')return;
           if(!this.dimensionHoleIds.delete(id))this.dimensionHoleIds.add(id);
         }else{
+          this.fastenerDimension='';
           this.dimensionHoleIds=null;
           if(!chosen)$('drawing-filter').value='all';
           this.allHoleDimensions=false;this.selected=id;
@@ -179,10 +192,11 @@ export class PartDrawings {
     $('drawing-save-png').onclick=()=>this.downloadDrawing('png');
     $('drawing-choose-part').onclick=()=>{if(this.parts.length)this.show(this.part||this.parts[0]);};
   }
-  reset(){this.clearHover();if(this.dialog.open)this.dialog.close();this.picker?.dispose();this.picker=null;this.parts=[];this.part=null;this.getPartNumbers=null;this.positions=null;this.pendingPositions=null;this.loadPartHardware=null;this.hardware.hidden=true;for(const id of ['drawing-part','drawing-svg','drawing-operations','drawing-operation','drawing-notes','drawing-bands','drawing-hardware-list','drawing-hardware-status'])$(id).replaceChildren();}
+  reset(){this.clearHover();if(this.dialog.open)this.dialog.close();this.picker?.dispose();this.picker=null;this.parts=[];this.part=null;this.getPartNumbers=null;this.positions=null;this.pendingPositions=null;this.loadPartHardware=null;this.resolveFastener=null;this.hardware.hidden=true;for(const id of ['drawing-part','drawing-svg','drawing-operations','drawing-operation','drawing-notes','drawing-bands','drawing-hardware-list','drawing-hardware-status'])$(id).replaceChildren();}
   setModel(root,meshes,getPartNumbers,hardwareContext){
     this.reset();this.getPartNumbers=getPartNumbers;this.picker=new PanelVisibility(root,meshes,{includeProfiles:true});
-    let lookup;
+    let lookup,fasteners;
+    this.resolveFastener=(part,hole)=>(fasteners??=nativeFastenerLookup(root))(part,hole);
     this.loadPartHardware=()=>lookup??=import('./drawing-part-hardware.js')
       .then(({createPartHardwareLookup})=>createPartHardwareLookup(root,hardwareContext))
       .catch(error=>{lookup=null;throw error;});
@@ -249,7 +263,7 @@ export class PartDrawings {
   show(part){
     if(!part||isDrawingFloor(part))return;
     if(!this.dialog.open)this.selectTab($('drawing-tab-view'));
-    this.clearHover();this.loadPositions();this.part=part;this.selected=null;this.allHoleDimensions=false;this.dimensionHoleIds=null;$('drawing-filter').value='machining';
+    this.clearHover();this.loadPositions();this.part=part;this.selected=null;this.allHoleDimensions=false;this.dimensionHoleIds=null;this.fastenerDimension='';$('drawing-filter').value='machining';
     this.picker.clearSelection();this.picker.toggle(part);this.invalidate();
     const d=part.userData.drawing;
     this.side=!d.error&&operationsInView(d,'B').filter(o=>o.kind!=='contour').length>operationsInView(d,'A').filter(o=>o.kind!=='contour').length?'B':'A';
@@ -295,7 +309,7 @@ export class PartDrawings {
   svgMarkup(standalone=false){
     return drawingSVG(this.part.userData.drawing,this.side,this.selected,{
       standalone,position:this.position(this.part),xray:this.xray,nearestEdges:this.nearestEdges,
-      allHoleDimensions:this.allHoleDimensions,dimensionHoleIds:this.dimensionHoleIds,
+      allHoleDimensions:this.allHoleDimensions,dimensionHoleIds:this.fastenerHoleIds??this.dimensionHoleIds,
       ...this.layers,filter:$('drawing-filter').value
     });
   }
@@ -341,7 +355,14 @@ export class PartDrawings {
   render(){
     if(!this.part)return;const d=this.part.userData.drawing;
     const allDimensions=$('drawing-all-hole-dimensions');
-    const holeCount=d.error?0:operationsInView(d,this.side,'hole',{xray:this.xray}).length;
+    const holes=d.error?[]:operationsInView(d,this.side,'hole',{xray:this.xray}),holeCount=holes.length;
+    const groups=fastenerDimensions(holes,hole=>this.resolveFastener?.(this.part,hole)),fastenerSelect=$('drawing-fastener-dimensions');
+    if(this.fastenerDimension&&!groups.has(this.fastenerDimension))groups.set(this.fastenerDimension,new Set());
+    this.fastenerHoleIds=groups.get(this.fastenerDimension)??null;
+    fastenerSelect.replaceChildren(new Option(groups.size?'Выберите тип крепежа':'Крепёж на этом виде не определён',''),
+      ...Object.entries(drawingFastenerLabels).filter(([type])=>groups.has(type)).map(([type,label])=>new Option(label+' · '+groups.get(type).size,type)));
+    fastenerSelect.value=this.fastenerDimension;
+    fastenerSelect.disabled=!groups.size;
     const pickDimensions=$('drawing-pick-dimensions'),clearDimensions=$('drawing-clear-dimensions');
     pickDimensions.disabled=!holeCount&&!this.dimensionHoleIds;
     pickDimensions.setAttribute('aria-pressed',String(!!this.dimensionHoleIds));
@@ -372,8 +393,11 @@ export class PartDrawings {
     $('drawing-active-operation').value=this.selected||'';
     $('drawing-zoom-selected').disabled=!op;
     const summary=$('drawing-selection-summary');
-    summary.hidden=!op&&!this.allHoleDimensions&&!this.dimensionHoleIds;
-    if(this.dimensionHoleIds){
+    summary.hidden=!op&&!this.allHoleDimensions&&!this.dimensionHoleIds&&!this.fastenerHoleIds;
+    if(this.fastenerHoleIds){
+      const label=drawingFastenerLabels[this.fastenerDimension];
+      summary.textContent=this.fastenerHoleIds.size?label+' · '+`Показано отверстий: ${this.fastenerHoleIds.size}.`:'На этом виде нет отверстий под выбранный крепёж.';
+    }else if(this.dimensionHoleIds){
       summary.textContent=this.dimensionHoleIds.size
         ?`Выбрано отверстий: ${this.dimensionHoleIds.size}. Повторное нажатие снимает выбор.`
         :'Нажмите на отверстия, чтобы показать их размеры X и Y.';
@@ -389,7 +413,8 @@ export class PartDrawings {
     }else summary.replaceChildren();
     const hidden=o=>this.xray&&hiddenOperation(o,this.side,d.dimensions);
     $('drawing-count').textContent=`${SIDES[this.side]} · элементов: ${ops.length}${this.xray?' · скрытых: '+ops.filter(hidden).length:''}`;
-    $('drawing-operations').innerHTML=ops.length?ops.map(o=>`<button class="drawing-op${hidden(o)?' is-hidden-operation':''}" data-operation="${o.id}" aria-pressed="${this.dimensionHoleIds?this.dimensionHoleIds.has(o.id):o.id===this.selected}" ${this.dimensionHoleIds&&o.kind!=='hole'?'disabled':''}><strong>${o.label} · ${escapeText(operationSummary(o))}</strong><span>${escapeText(o.name)}${hidden(o)?' · скрыто на этом виде':''}${o.uncertain?.length?' · требует сверки':''}</span></button>`).join(''):'<p class="drawing-empty">На этом виде таких элементов не найдено.</p>';
+    const dimensionIds=this.fastenerHoleIds??this.dimensionHoleIds;
+    $('drawing-operations').innerHTML=ops.length?ops.map(o=>`<button class="drawing-op${hidden(o)?' is-hidden-operation':''}" data-operation="${o.id}" aria-pressed="${dimensionIds?dimensionIds.has(o.id):o.id===this.selected}" ${this.dimensionHoleIds&&o.kind!=='hole'?'disabled':''}><strong>${o.label} · ${escapeText(operationSummary(o))}</strong><span>${escapeText(o.name)}${hidden(o)?' · скрыто на этом виде':''}${o.uncertain?.length?' · требует сверки':''}</span></button>`).join(''):'<p class="drawing-empty">На этом виде таких элементов не найдено.</p>';
     $('drawing-svg').innerHTML=this.svgMarkup();
     const notes=[...d.warnings,...d.holes.filter(h=>h.uncertain.length).map(h=>`${h.label}: ${h.uncertain.join(' ')}`),...d.grooves.filter(g=>g.uncertain.length).map(g=>`${g.label}: ${g.uncertain.join(' ')}`)];
     if(d.bent)notes.unshift('Развёртка гнутой панели: размеры относятся к заготовке до гибки. Присадка по собранной детали здесь не показана.');

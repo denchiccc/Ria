@@ -1,0 +1,168 @@
+.cnc-workspace {
+  --cnc-border: var(--line, #d8e0d7);
+  --cnc-muted: #52655b;
+  display: grid;
+  grid-template-columns: clamp(248px, 25%, 320px) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(12px, 1.7vw, 24px);
+  color: var(--ink, #263b31);
+}
+.cnc-workspace *, .cnc-workspace *::before {box-sizing:border-box}
+.cnc-workspace [hidden]{display:none!important}
+.cnc-config,.cnc-map{min-width:0;padding:16px;border:1px solid var(--cnc-border);border-radius:12px}
+.cnc-config{background:#f7f9f5}
+.cnc-map{background:#fff;container:cnc-map / inline-size;scroll-margin-block-start:8px}
+.cnc-config h3,.cnc-map h3{margin:0;font-size:16px;line-height:1.3;font-weight:700}
+.cnc-map-header{position:relative;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 14px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--cnc-border)}
+.cnc-map-heading{min-width:0;flex:1 1 196px}
+.cnc-map-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.cnc-map-menu>summary{display:inline-flex;gap:7px;align-items:center;cursor:pointer;list-style:none}
+.cnc-map-menu>summary::-webkit-details-marker{display:none}
+.cnc-map-menu>summary::after{content:"";width:6px;height:6px;margin-top:-3px;border-right:1px solid currentColor;border-bottom:1px solid currentColor;transform:rotate(45deg)}
+.cnc-map-menu[open]>summary{background:#e7f0e5;border-color:#a4b8a8}
+.cnc-map-menu[open]>summary::after{margin-top:3px;transform:rotate(225deg)}
+.cnc-map-menu-body{position:absolute;inset-inline-end:0;top:calc(100% - 5px);z-index:4;display:grid;gap:12px;width:min(100%,400px);max-height:min(440px,64dvh);overflow:auto;padding:12px;border:1px solid var(--cnc-border);border-radius:9px;background:#fff;box-shadow:0 7px 24px #243b2e21}
+.cnc-map-menu-body>label{display:grid;gap:4px;font-size:13px}
+.cnc-export-files{display:flex;flex-wrap:wrap;gap:6px}
+.cnc-fields,.cnc-stock-size{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
+.cnc-config>.cnc-fields{margin-top:12px}
+.cnc-main-tool-hint{grid-column:1/-1}
+.cnc-fields label,.cnc-stock-size label,#documents-cnc-panel>.documents-field {
+  display:grid;min-width:0;gap:4px;font-size:13px;line-height:1.35;color:var(--cnc-muted,#52655b)
+}
+.cnc-fields label,.cnc-stock-size label{align-content:end}
+.cnc-workspace :is(input[type=number],select),#documents-cnc-module {
+  display:block;width:100%;min-width:0;min-height:40px;padding:8px 10px;border:1px solid #b9c7bc;
+  border-radius:7px;background:#fff;color:var(--ink,#263b31);font:inherit;font-size:14px;line-height:1.2;
+}
+.cnc-workspace :is(input,select,button,summary):focus-visible,#documents-cnc-module:focus-visible{outline:2px solid #315e4c;outline-offset:2px}
+.cnc-workspace input[type=checkbox]{width:17px;height:17px;min-height:0;margin:0;accent-color:#315e4c}
+.cnc-fields .cnc-toggle{display:flex;grid-column:1/-1;align-items:center;gap:8px;min-height:32px;cursor:pointer}
+.cnc-workspace input:disabled{background:#edf1eb;color:#617165}
+.cnc-materials{margin-top:14px;border-top:1px solid var(--cnc-border)}
+.cnc-materials summary{padding:14px 0 12px;cursor:pointer;font-size:14px;font-weight:650}
+.cnc-materials summary span{float:right;color:var(--cnc-muted);font-size:12px;font-weight:500;font-variant-numeric:tabular-nums}
+.cnc-material-list{overflow-y:auto;max-height:clamp(185px,39vh,420px);border:1px solid var(--cnc-border);border-radius:8px;background:white}
+.cnc-material+.cnc-material{border-top:1px solid var(--cnc-border)}
+.cnc-material-name{display:grid;grid-template-columns:17px minmax(0,1fr) auto;align-items:center;gap:9px;padding:9px 10px;min-height:42px;cursor:pointer;font-size:13px;line-height:1.35}
+.cnc-material-name span{overflow-wrap:anywhere}
+.cnc-material-name small{white-space:nowrap;color:var(--cnc-muted);font-size:12px}
+.cnc-stock-size{margin:0 10px 10px 36px}
+.cnc-material.is-included{background:#edf3eb}
+.cnc-actions{display:grid;margin-top:14px}
+.cnc-actions button,.cnc-map-header :is(button,summary){border-radius:8px;min-height:40px}
+.cnc-map-header button:disabled{opacity:.55;cursor:default}
+.cnc-stage{display:grid;place-items:center;min-height:clamp(260px,45vh,490px);padding:24px;border-radius:8px;
+  background-color:#f2f5f0;background-image:radial-gradient(#cdd7cd .8px,transparent .8px);background-size:12px 12px}
+.cnc-empty-sheet{width:72%;min-height:100px;max-height:34vh;aspect-ratio:1.6;display:grid;align-content:center;justify-items:center;gap:6px;
+  padding:12px;border:1px solid #bdc9bc;background:white;color:var(--cnc-muted);text-align:center;box-shadow:0 2px 8px #263b3112}
+.cnc-empty-sheet strong{font-size:15px;font-variant-numeric:tabular-nums}
+.cnc-empty-sheet span,.cnc-status{font-size:13px;line-height:1.45}
+.cnc-preview .cnc-usable{fill:none;stroke:#9ba698;stroke-width:1;stroke-dasharray:5 3;vector-effect:non-scaling-stroke}
+.cnc-sheet-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-bottom:8px}
+.cnc-sheet-bar>label{display:flex;flex:1 1 295px;align-items:center;gap:8px;min-width:0;color:var(--cnc-muted);font-size:13px}
+.cnc-sheet-bar>label select{flex:1 1 0}
+.cnc-sheet-tools{min-width:0}
+.cnc-map-body{display:grid;align-items:start;gap:10px;min-width:0}
+.cnc-map-canvas,.cnc-inspector{min-width:0}
+.cnc-inspector:empty{display:none}
+.cnc-sheet-frame{padding:6px;border:1px solid var(--cnc-border);border-radius:9px;background:#edf2ec}
+.cnc-map-guide{margin:8px 0 0;color:var(--cnc-muted);font-size:12px;line-height:1.4}
+.cnc-map-issues{margin-top:10px;color:var(--cnc-muted);font-size:13px}
+.cnc-map-issues summary{cursor:pointer;font-weight:650}
+.cnc-label-output{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:8px}
+.cnc-label-output fieldset{display:grid;gap:5px;min-width:0;margin:0;padding:6px;border:1px solid var(--cnc-border);border-radius:7px}
+.cnc-label-output legend{padding-inline:4px;font-size:13px;font-weight:650}
+.cnc-label-output .button{width:100%;white-space:normal}
+.cnc-label-output>.cnc-field-hint{grid-column:1/-1}
+.cnc-label-settings summary{min-height:36px;align-content:center;cursor:pointer;font-size:14px;font-weight:650}
+.cnc-label-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));align-items:end;gap:8px 12px;margin:8px 0}
+.cnc-label-fields label{display:grid;gap:4px;min-width:0;color:var(--cnc-muted);font-size:13px;line-height:1.35}
+.cnc-label-fields label:first-child{grid-column:span 2}
+@media(max-width:520px){.cnc-label-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.cnc-label-fields label:first-child{grid-column:1/-1}}
+.cnc-part-label{fill:#20392c}
+.cnc-status{margin:3px 0 0;color:var(--cnc-muted);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.cnc-status:empty{display:none}
+.cnc-results details ul{max-height:16rem;overflow:auto}
+.cnc-preview{display:block;width:100%;height:auto;max-height:68vh;background:white;border:1px solid #b3c0b4;border-radius:3px}
+.cnc-preview path,.cnc-preview circle{fill:none;vector-effect:non-scaling-stroke}
+.cnc-preview .cnc-panel{fill:#e1ebdf;stroke:#485f50;stroke-width:1}
+.cnc-paths path{stroke:#bd2424;stroke-width:1.3}
+.cnc-default-legend{color:#a32b2b}
+.cnc-alternate-paths path{stroke:#84266b;stroke-dasharray:5 3;stroke-width:1.6}
+.cnc-alternate-legend{color:#84266b}
+.cnc-clearance-legend{color:#2a537e}
+.cnc-preview .cnc-clearance-zone{stroke:#336aa0;stroke-opacity:.14;stroke-linejoin:round;vector-effect:none}
+.cnc-preview .cnc-clearance-selected{stroke-opacity:.3}
+.cnc-cutout{color:#3c5265}
+.cnc-preview .cnc-cutout{stroke:currentColor;stroke-width:1.2}
+.cnc-preview .cnc-operation{stroke-width:1.65}
+.cnc-legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:7px;font-size:12px}
+.cnc-legend span{display:inline-flex;align-items:center;gap:5px}
+.cnc-legend svg{width:18px;height:14px;fill:none;stroke-width:2}
+.cnc-backside{margin-top:6px;font-size:.85em}
+.cnc-backside summary{cursor:pointer;font-weight:600}
+#documents-cut-modes{padding-block:8px}
+#documents-cnc-panel{padding-block:14px}
+#documents-cnc-panel>.documents-field{max-width:345px;margin-bottom:14px}
+@media(max-width:820px){
+  .cnc-workspace{grid-template-columns:minmax(0,1fr);gap:12px}
+  .cnc-config,.cnc-map{padding:12px}
+  .cnc-material-list{max-height:230px}
+  .cnc-stock-size{margin-left:10px}
+  .cnc-fields .cnc-toggle,.cnc-material-name,.cnc-workspace :is(input[type=number],select,button),#documents-cnc-module{min-height:44px}
+  .cnc-stage{min-height:210px}
+  #documents-cnc-panel>.documents-field{max-width:100%}
+}
+@media(max-width:700px){#documents-cut-modes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cnc-preview{touch-action:none}
+.cnc-preview [data-placement-index]{cursor:grab}
+.cnc-preview .cnc-selected .cnc-panel,.cnc-preview [data-placement-index]:focus-visible .cnc-panel{stroke:var(--accent,#345d4b);stroke-width:2px;vector-effect:non-scaling-stroke}
+.cnc-preview.cnc-dragging,.cnc-preview.cnc-dragging [data-placement-index]{cursor:grabbing}
+.cnc-preview.cnc-dragging .cnc-paths{opacity:.28}
+.cnc-edge-settings{margin:0 0 14px;border:1px solid var(--line,#d8e0d7);border-radius:8px;padding:9px 12px}
+.cnc-edge-settings>summary{cursor:pointer;font-size:14px;font-weight:600}
+.cnc-origin{fill:none;stroke:#214b3a;stroke-width:3;vector-effect:non-scaling-stroke}
+#documents-cnc-panel .documents-cutting-remnant-limits,
+#documents-cnc-panel #documents-cutting-remnant-hint,
+#documents-cnc-panel .documents-print-toggles>div:has(:is(#documents-cutting-print-material-summary,#documents-cutting-summary,#documents-cutting-operators,#documents-cutting-csv,#documents-cutting-dxf,#documents-cutting-labels)),
+#documents-cnc-panel #documents-cutting-dxf-origin-field,
+#documents-cnc-panel #documents-cutting-label-format{display:none}
+.cnc-action-with-hint{display:grid;align-content:start;gap:3px;font-size:13px}
+.cnc-field-hint{display:block;color:var(--cnc-muted);font-size:12px;line-height:1.35;font-weight:400}
+.cnc-stock-size .cnc-toggle,.cnc-fields .cnc-toggle{display:grid;grid-template-columns:auto 1fr;align-items:center;justify-content:start;grid-column:1/-1}
+.cnc-toggle .cnc-field-hint{grid-column:2}
+.cnc-facade-filter{display:grid;gap:6px;margin-top:14px;font-size:13px}
+.cnc-facade-filter>.cnc-toggle{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;align-items:center}
+.cnc-facade-filter>[data-cnc="facade-count"]{color:var(--cnc-muted)}
+.cnc-action-with-hint:has(>button[hidden]){display:none}
+.cnc-actions{gap:8px}
+.cnc-action-with-hint>button[hidden]+small{display:none}
+.cnc-snap-tools{margin:0}
+.cnc-snap-tools label{display:inline-flex;justify-self:start;align-items:center;gap:7px;min-height:40px;cursor:pointer;font-size:13px}
+.cnc-preview .cnc-drag-source{opacity:.25}
+.cnc-preview .cnc-drag-ghost .cnc-panel{fill:#d6eadb;stroke:#216241;stroke-width:2}
+.cnc-preview .cnc-drag-ghost.cnc-invalid .cnc-panel{fill:#f2ddd8;stroke:#9f3329;stroke-dasharray:5 3}
+.cnc-preview .cnc-drag-guides{stroke:#007a70;stroke-width:1.6;stroke-dasharray:6 3}
+.cnc-part-inspector{min-width:0;display:grid;gap:8px;padding:10px;border:1px solid var(--cnc-border);border-radius:9px;background:#f7f9f5}
+.cnc-inspector-heading h4{margin:0;font-size:14px;line-height:1.35;overflow-wrap:anywhere}
+.cnc-inspector-heading p{margin:3px 0 0;color:var(--cnc-muted);font-size:12px;line-height:1.35}
+.cnc-part-inspector fieldset{min-width:0;margin:0;padding:8px;border:1px solid var(--cnc-border);border-radius:7px;background:#fff}
+.cnc-part-inspector legend{padding-inline:3px;font-size:13px;font-weight:650}
+.cnc-inspector-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px}
+.cnc-inspector-fields label{display:grid;min-width:0;gap:3px;color:var(--cnc-muted);font-size:12px;align-content:end}
+.cnc-inspector-fields :is(input[type=number],select){min-height:36px;padding:5px 7px;font-size:13px}
+.cnc-inspector-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.cnc-inspector-actions .button,.cnc-inspector-settings{min-height:36px;padding:5px 8px;font-size:12px;line-height:1.3;white-space:normal}
+.cnc-inspector-actions .button{flex:1 1 auto}
+.cnc-inspector-hint{display:block;margin-top:6px;color:var(--cnc-muted);font-size:12px;line-height:1.35}
+.cnc-part-tooling [data-edit="tooling-feedback"]{margin:6px 0 0;color:#9c3028;font-size:12px;line-height:1.4}
+@container cnc-map (min-width:830px){
+  .cnc-map-body:has(>.cnc-inspector:not([hidden]):not(:empty)){grid-template-columns:minmax(0,1fr) 248px}
+}
+@container cnc-map (width < 830px){
+  .cnc-inspector:has(.cnc-part-inspector[data-selected="false"]){display:none}
+}
+@media(pointer:coarse){
+  .cnc-map-header summary,.cnc-snap-tools label,.cnc-inspector-fields :is(input[type=number],select),.cnc-inspector-actions .button,.cnc-inspector-settings{min-height:44px}
+}

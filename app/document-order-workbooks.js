@@ -1,6 +1,8 @@
+import {getLanguage} from './site-locale.js';
+import {documentLabel} from './document-locale.js';
 import {documentArchive,documentFileName} from './document-archive.js';
 import {ORDER_WORKBOOK_TEMPLATES} from './document-order-workbook-template.js';
-import {registerMaterialSections} from './document-register-groups.js';
+import {registerMaterialSections,registerCategoryLabel} from './document-register-groups.js';
 import {registerMaterialLines} from './document-register-sheet-stock.js';
 
 const MIME='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -21,16 +23,16 @@ const dimensionMm=value=>Number.isFinite(value)?Math.round(value*100)/100:value;
 
 function cell(address,value,style,{number=false}={}){
   if(number&&value!==null&&value!==undefined&&value!==''){
-    if(typeof value!=='number'||!Number.isFinite(value))throw Error('В ведомости найдено некорректное числовое значение.');
+    if(typeof value!=='number'||!Number.isFinite(value))throw Error(documentLabel('В ведомости найдено некорректное числовое значение.'));
     return `<c r="${address}" s="${style}" t="n"><v>${Object.is(value,-0)?0:value}</v></c>`;
   }
-  const text=clean(value);if(text.length>32767)throw Error('Текст позиции слишком длинный для Excel.');
+  const text=clean(value);if(text.length>32767)throw Error(documentLabel('Текст позиции слишком длинный для Excel.'));
   return `<c r="${address}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${escape(text)}</t></is></c>`;
 }
 function row(index,cells,height=15){return `<row r="${index}" ht="${Math.min(409,Math.max(13.5,height))}" customHeight="1">${cells.join('')}</row>`;}
 function blank(index){return row(index,[],13.5);}
-function groupRows(rows,key){const groups=new Map();for(const item of rows){const name=clean(item[key]).trim()||'Прочее';if(!groups.has(name))groups.set(name,[]);groups.get(name).push(item);}return groups;}
-function sourceDate(value){return value?clean(value):new Intl.DateTimeFormat('ru-RU').format(new Date());}
+function groupRows(rows,key){const groups=new Map();for(const item of rows){const name=clean(item[key]).trim()||documentLabel('Прочее');if(!groups.has(name))groups.set(name,[]);groups.get(name).push(item);}return groups;}
+function sourceDate(value){return value?clean(value):new Intl.DateTimeFormat(getLanguage()==='en'?'en-GB':'ru-RU').format(new Date());}
 
 function worksheet({rows,merges,widths,lastRow,kind}){
   const last=column(widths.length-1),margins=kind==='materials'?'left="0.39375" right="0.39375" top="0.39375" bottom="0.7875"':'left="0" right="0" top="0" bottom="0"';
@@ -64,10 +66,10 @@ function materialSheet(data,{title,groups}){
   const styles=MATERIAL_STYLES,rows=[],merges=[];let index=1;
   rows.push(row(index,[cell('A'+index,title+' · '+sourceDate(data.dateText),styles.title)],15));merges.push(`A${index}:F${index}`);index++;
   for(const [groupIndex,[category,items]] of Array.from(groups).entries()){
-    rows.push(row(index,[cell('A'+index,'Таблица '+category,styles.category)],15));merges.push(`A${index}:F${index}`);index++;
-    if(groupIndex===0){rows.push(blank(index++));rows.push(row(index,[cell('A'+index,'Заказ',styles.metadata),cell('B'+index,data.order,styles.metadataValue)],14.25));index++;rows.push(row(index,[cell('A'+index,'Изделие',styles.metadata),cell('B'+index,data.title,styles.metadataValue)],14.25));index++;}
+    rows.push(row(index,[cell('A'+index,documentLabel('Таблица ')+registerCategoryLabel(category),styles.category)],15));merges.push(`A${index}:F${index}`);index++;
+    if(groupIndex===0){rows.push(blank(index++));rows.push(row(index,[cell('A'+index,documentLabel('Заказ'),styles.metadata),cell('B'+index,data.order,styles.metadataValue)],14.25));index++;rows.push(row(index,[cell('A'+index,documentLabel('Изделие'),styles.metadata),cell('B'+index,data.title,styles.metadataValue)],14.25));index++;}
     else{rows.push(blank(index++));}
-    rows.push(blank(index++));rows.push(row(index,MATERIAL_HEADERS.map((name,col)=>cell(column(col)+index,name,col===0?styles.headerFirst:styles.header)),24.75));index++;
+    rows.push(blank(index++));rows.push(row(index,MATERIAL_HEADERS.map((name,col)=>cell(column(col)+index,documentLabel(name),col===0?styles.headerFirst:styles.header)),24.75));index++;
     for(const item of items)for(const values of registerMaterialLines(item)){
       const status=item.sheetStatus&&values[1]===item.sheetStatus;
       const height=status?13.5*Math.ceil(item.sheetStatus.length/70):13.5;
@@ -86,10 +88,10 @@ async function facadeWorkbook(data,options){
   const styles=FACADE_STYLES,rows=[],merges=[],groups=groupRows(data.facades,'material');let index=1;
   for(const [groupIndex,[material,items]]of Array.from(groups).entries()){
     if(groupIndex)rows.push(row(index++,[]));
-    for(const [label,value]of[['Заказ',data.order],['Изделие',data.title],['Артикул изделия',data.article]]){rows.push(row(index,[cell('A'+index,label,styles.metadata),cell('B'+index,value,styles.metadataValue)]));merges.push(`B${index}:H${index}`);index++;}
-    rows.push(row(index,[cell('A'+index,'Спецификация на '+material,styles.category)]));merges.push(`A${index}:H${index}`);index++;
-    const header=index;rows.push(row(index,FACADE_HEADERS.map((text,col)=>cell(column(col)+index,text,col===0?styles.headerFirst:styles.header))));index++;
-    rows.push(row(index,FACADE_HEADERS.map((_text,col)=>cell(column(col)+index,col===5?'Длина':col===6?'Ширина':'',col===0?styles.headerFirst:[5,6].includes(col)?styles.body:styles.header))));
+    for(const [label,value]of[[documentLabel('Заказ'),data.order],[documentLabel('Изделие'),data.title],[documentLabel('Артикул изделия'),data.article]]){rows.push(row(index,[cell('A'+index,label,styles.metadata),cell('B'+index,value,styles.metadataValue)]));merges.push(`B${index}:H${index}`);index++;}
+    rows.push(row(index,[cell('A'+index,documentLabel('Спецификация на ')+material,styles.category)]));merges.push(`A${index}:H${index}`);index++;
+    const header=index;rows.push(row(index,FACADE_HEADERS.map((text,col)=>cell(column(col)+index,documentLabel(text),col===0?styles.headerFirst:styles.header))));index++;
+    rows.push(row(index,FACADE_HEADERS.map((_text,col)=>cell(column(col)+index,col===5?documentLabel('Длина'):col===6?documentLabel('Ширина'):'',col===0?styles.headerFirst:[5,6].includes(col)?styles.body:styles.header))));
     for(const col of['A','B','C','D','E','H'])merges.push(`${col}${header}:${col}${index}`);merges.push(`F${header}:G${header}`);index++;
     for(const item of items){
       const values=[item.position,item.quantity,dimensionMm(item.thickness),item.material,item.name,dimensionMm(item.length),dimensionMm(item.width),item.milling];
@@ -98,20 +100,67 @@ async function facadeWorkbook(data,options){
     }
   }
   const lastRow=index-1;
-  return pack('facades',[{name:'Спецификация фасадов',lastRow,xml:worksheet({rows,merges,widths:FACADE_WIDTHS,lastRow,kind:'facades'})}],options);
+  return pack('facades',[{name:documentLabel('Спецификация фасадов'),lastRow,xml:worksheet({rows,merges,widths:FACADE_WIDTHS,lastRow,kind:'facades'})}],options);
 }
 
 /** Printable order sheets following the production examples; no model-tree rows. */
 export async function documentOrderWorkbooks(data,{cancelled=()=>false}={}){
-  const outputs=[],title=clean(data?.title).trim()||'Изделие',project=documentFileName(title).slice(0,110),options={cancelled};
-  if(!data||!Array.isArray(data.materials)||!Array.isArray(data.facades))throw Error('Не удалось подготовить строки ведомостей.');
+  const outputs=[],title=clean(data?.title).trim()||documentLabel('Изделие'),project=documentFileName(title).slice(0,110),options={cancelled};
+  if(!data||!Array.isArray(data.materials)||!Array.isArray(data.facades))throw Error(documentLabel('Не удалось подготовить строки ведомостей.'));
   const source={...data,title};
   if(data.materials.length){
     const sheets=registerMaterialSections(data.materials).map(section=>materialSheet(source,section));
     const blob=await pack('materials',sheets,options);
-    if(cancelled())throw new DOMException('Отменено','AbortError');
-    outputs.push({id:'materials-workbook',title:'Список материалов и фурнитуры',name:project+' Список материалов и фурнитуры.xlsx',blob});
+    if(cancelled())throw new DOMException(documentLabel('Отменено'),'AbortError');
+    outputs.push({id:'materials-workbook',title:documentLabel('Список материалов и фурнитуры'),name:project+documentLabel(' Список материалов и фурнитуры.xlsx'),blob});
   }
-  if(data.facades.length){const blob=await facadeWorkbook(source,options);if(cancelled())throw new DOMException('Отменено','AbortError');outputs.push({id:'facades-workbook',title:'Спецификация для заказов фасадов',name:project+'_Спецификация для заказов фасадов.xlsx',blob});}
+  if(data.facades.length){const blob=await facadeWorkbook(source,options);if(cancelled())throw new DOMException(documentLabel('Отменено'),'AbortError');outputs.push({id:'facades-workbook',title:documentLabel('Спецификация для заказов фасадов'),name:project+documentLabel('_Спецификация для заказов фасадов.xlsx'),blob});}
   return outputs;
+}
+
+// The quick order view reuses the materials workbook styles and ZIP package.
+// The user can edit a price in Excel and recalculate the same subtotals.
+export async function materialUsageWorkbook({title,heading,currency,source,notes,groups,totalLabel,headers}){
+  const rows=[],merges=[],subtotals=[];
+  const styles=ORDER_WORKBOOK_TEMPLATES.materials.styles;
+  const merged=(value,style,height=20)=>{
+    const index=rows.length+1;
+    rows.push(row(index,[cell('A'+index,value,style)],height));
+    merges.push('A'+index+':F'+index);
+  };
+  const formula=(address,expression,value)=>`<c r="${address}" s="${styles.number}" t="${value==null?'str':'n'}"><f>${escape(expression)}</f><v>${value??''}</v></c>`;
+  merged(heading+' · '+currency,styles.title,24);
+  merged(title,styles.metadata);
+  if(source)merged(source,styles.metadata);
+  const headerRow=rows.length+1;
+  rows.push(row(headerRow,headers.map((header,i)=>cell(column(i)+headerRow,header,styles.header)),23));
+  let totalCents=0,hasPrice=false;
+  for(const group of groups){
+    merged(group.name,styles.category);
+    const start=rows.length+1;
+    let subtotalCents=0,priced=false;
+    for(const item of group.rows){
+      const index=rows.length+1;
+      const values=[item.name,item.detail,item.quantity,item.unit,item.price];
+      const cells=values.map((value,col)=>cell(column(col)+index,value,styles.body,{number:col===2||col===4}));
+      if(item.priceable){
+        cells.push(formula('F'+index,`IF(COUNT(C${index},E${index})=2,ROUND(C${index}*E${index},2),"")`,item.amount));
+        if(item.amount!=null){subtotalCents+=Math.round(item.amount*100);priced=true;}
+      }
+      const lines=Math.max(1,Math.ceil(clean(item.name).length/35),Math.ceil(clean(item.detail).length/60));
+      rows.push(row(index,cells,Math.max(20,lines*16)));
+    }
+    const end=rows.length,index=end+1,span='F'+start+':F'+end;
+    rows.push(row(index,[cell('A'+index,totalLabel,styles.category),formula('F'+index,`IF(COUNT(${span}),SUM(${span}),"")`,priced?subtotalCents/100:null)],20));
+    merges.push('A'+index+':E'+index);
+    subtotals.push('F'+index);
+    totalCents+=subtotalCents;hasPrice||=priced;
+  }
+  const index=rows.length+1,refs=subtotals.join(',');
+  rows.push(row(index,[cell('A'+index,totalLabel+' · '+currency,styles.title),formula('F'+index,`IF(COUNT(${refs}),SUM(${refs}),"")`,hasPrice?totalCents/100:null)],24));
+  merges.push('A'+index+':E'+index);
+  for(const note of notes)merged(note,styles.metadata);
+  const lastRow=rows.length;
+  const sheet={name:heading,lastRow,xml:worksheet({rows,merges,widths:[42,66,14,12,16,18],lastRow,kind:'materials'})};
+  return pack('materials',[sheet],{cancelled:()=>false});
 }

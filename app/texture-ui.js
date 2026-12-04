@@ -147,7 +147,7 @@ function render() {
   $('texture-count').textContent='Материалов: '+filtered.length+' из '+matches.length+' · Без оформления: '+matches.filter(m=>!m.material.hasTexture&&m.material.mode!=='color').length+(rowPages>1?' · Страница '+rowPage+' из '+rowPages:'');
   $('texture-prev').hidden=$('texture-next').hidden=rowPages<=1;
   $('texture-prev').disabled=rowPage<=1||busy();$('texture-next').disabled=rowPage*40>=filtered.length||busy();
-  for(const id of ['texture-search','texture-filter','texture-sheet','texture-fuzzy','texture-threshold','texture-close','texture-folder','texture-server-library'])$(id).disabled=busy();
+  for(const id of ['texture-search','texture-filter','texture-sheet','texture-fuzzy','texture-threshold','texture-close','texture-folder'])$(id).disabled=busy();
 }
 function colorSwatch(color){return 'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><path fill="${validMaterialColor(color)?color:'#e2dfd7'}" d="M0 0h64v64H0z"/></svg>`);}
 function openPicker(match){
@@ -202,7 +202,7 @@ async function saveSelected(only=null) {
   const selected=(only||matches).filter(needsSave);if(!selected.length||selected.some(invalidSize))return;
   const job=++textureJobId,id=project,total=selected.length,changed=new Set();let done=0,error=null;
   saving=true;completedCount=0;$('texture-error').hidden=true;$('texture-done').hidden=true;
-  $('texture-close').disabled=true;$('texture-folder').disabled=true;if($('texture-server-library'))$('texture-server-library').disabled=true;$('texture-dialog').setAttribute('aria-busy','true');
+  $('texture-close').disabled=true;$('texture-folder').disabled=true;$('texture-dialog').setAttribute('aria-busy','true');
   $('texture-message').textContent='Сохраняем материалы на сервер.';render();
   try {
     for(const match of selected){
@@ -338,7 +338,7 @@ export async function openTextureManager(id, folderFiles = [], automatic = false
   if (!$('texture-dialog').open) $('texture-dialog').showModal();
   try {
     const loaded = await refreshTextures(id, false); if(call!==loadId)return; materials=loaded;
-    if(files.length)await matchFolder(automatic);else{recalculate();if(materials.some(canAutoTexture)){await matchServerLibrary(false);if(!files.length)$('texture-message').textContent='Выберите папку или нажмите «Из базы сервера» — найденные текстуры применятся автоматически.';}else $('texture-message').textContent='Все материалы уже оформлены.';}
+    if(files.length)await matchFolder(automatic);else{recalculate();$('texture-message').textContent='Выберите папку — найденные текстуры сохранятся автоматически. Уже настроенные материалы сохранят своё оформление.';}
   } catch (error) { $('texture-error').textContent = error.message; $('texture-error').hidden = false; }
 }
 $('texture-folder').onclick = () => $('texture-folder-input').click();

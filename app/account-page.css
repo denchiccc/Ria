@@ -1,0 +1,44 @@
+:root{color-scheme:light;color:#26362d;background:#f7f8f4;font:16px/1.5 Inter,"Segoe UI",Arial,sans-serif;--green:#22523c;--line:#d6ddd4}
+*{box-sizing:border-box}body{margin:0}header{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-height:68px;padding:10px max(5vw,20px);background:white;border-bottom:1px solid var(--line)}a{color:var(--green)}header a{text-decoration:none}nav{display:flex;flex-wrap:wrap;gap:1.1rem;font-size:.9rem}nav a:hover{text-decoration:underline}.brand{font-size:1.15rem;font-weight:750;letter-spacing:.03em}.brand b{color:#68836f}
+main{max-width:960px;margin:38px auto 70px;padding:0 22px}h1,h2{line-height:1.18;letter-spacing:-.025em}h1{font-size:clamp(2rem,4vw,3.15rem);margin:0 0 18px}h2{font-size:1.38rem;margin:0 0 17px}.profile{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 18px;color:#4b5d51;overflow-wrap:anywhere}.profile strong{color:#21382a}section{margin-top:26px;padding:25px 28px;background:white;border:1px solid var(--line);border-radius:13px}.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:17px 24px;margin:0}.stats div{border-left:2px solid #b7c9b8;padding-left:13px}.stats dt{font-size:.85rem;color:#526254}.stats dd{font-size:1.45rem;font-weight:650;margin:3px 0}.description{margin:0 0 15px;color:#526254}
+button,select{font:inherit;font-size:.91rem;min-height:40px;border:1px solid #bdc9c0;border-radius:7px;padding:7px 12px;background:#fff;color:#243c2c}button{cursor:pointer;background:var(--green);color:white;border-color:var(--green)}button.secondary{color:var(--green);background:white}button:disabled{opacity:.55;cursor:default}button:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #8da34b;outline-offset:2px}.check{display:flex;gap:10px;align-items:center;margin:9px 0}.check input{width:18px;height:18px;accent-color:var(--green)}details{border-top:1px solid var(--line);padding:11px 0}summary{cursor:pointer;font-weight:650}#actions{margin:17px 0 14px}.setting{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:9px 0}.setting select{max-width:48%}.buttons{display:flex;flex-wrap:wrap;gap:10px}[role=status]:empty{display:none}[role=status]{font-size:.9rem;margin:12px 0 0}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}[hidden]{display:none!important}
+@media(max-width:600px){header{align-items:flex-start;padding:15px 18px}nav{gap:4px;align-items:flex-end;flex-direction:column}main{margin-top:26px;padding:0 15px}section{padding:19px 16px}.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.stats dd{font-size:1.2rem}.setting{font-size:.9rem}.setting select{padding:5px}}
+.account-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-bottom: 18px;
+}
+.account-heading h1 { margin: 0; }
+.billing-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 18px;
+  border-radius: 7px;
+  background: var(--green);
+  color: white;
+  font-size: .94rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+.billing-button:hover { background: #193e2e; }
+.qr-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px;min-width:0;margin:12px 0 16px;padding:0;border:0}
+.qr-fields>label:not(.check){display:grid;gap:4px;align-content:start;font-size:.9rem}
+.qr-fields .check,.qr-fields small,.qr-sample{grid-column:1/-1}
+.qr-fields small,.qr-fields .check,.qr-fields p{margin:0}
+.qr-fields input:not([type=checkbox]){font:inherit;min-height:44px;min-width:0;width:100%;padding:7px 12px;border:1px solid #bdc9c0;border-radius:7px;color:inherit}
+.qr-fields select,#qr-save{min-height:44px}
+.qr-fields input:focus-visible{outline:3px solid #8da34b;outline-offset:2px}
+.qr-fields p{overflow-wrap:anywhere}
+.qr-guide{margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}
+.qr-guide h3{margin:0 0 12px;font-size:1.08rem}
+.qr-guide ol{padding-inline-start:24px;margin:0}
+.qr-guide li+li{margin-top:12px}
+.qr-guide li p{margin:3px 0 0}
+.qr-guide h4{margin:16px 0 4px;font-size:1rem}
+.qr-guide>p{margin:0 0 6px}
+.qr-guide code{white-space:nowrap}
+@media(max-width:520px){.qr-fields{grid-template-columns:1fr}}

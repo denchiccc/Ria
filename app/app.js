@@ -23,16 +23,17 @@ import { OverallDrawings } from './overall-ui.js';
 import { ViewerLayout } from './mobile-ui.js';
 import { ARViewer } from './ar-ui.js';
 import { HardwareHighlight, hardwareLegend } from './hardware-highlight.js';
-import { LabelScanner } from './label-scanner.js';
+import { getLabelScanner } from './label-scanner.js';
 import { LabelHighlight } from './label-highlight.js';
 import { ModelAnalysisUI } from './model-analysis-ui.js';
 import {MirrorView} from './mirror-view.js';
 import {restoreScene} from './restore-scene.js';
+import {makePanelPreview} from './panel-preview-view.js';
 import {HardwareBatches} from './hardware-batches.js';
 import {modelLoadingProgress,paintLoading} from './loading-progress.js';
 import {ModelRuler} from './ruler-ui.js';
 import {captureViewerImage} from './viewer-screenshot.js';
-import {ProjectDocuments} from './document-ui.js';
+import {DocumentLauncher} from './document-launcher.js';
 import {CuttingPartPicker} from './cutting-part-picker.js';
 import {ViewerShortcuts} from './viewer-shortcuts-ui.js';
 import {ViewerPartNumbers} from './viewer-part-numbers.js';
@@ -58,19 +59,24 @@ function resetPartNumbers(){
 }
 const componentsDialog=new ComponentsDialog();
 const cuttingPicker=new CuttingPartPicker({viewport,invalidate:()=>{needsFrame=true;}});
-const projectDocuments=new ProjectDocuments({captureView:()=>camera&&{
+const projectDocuments=new DocumentLauncher({notify,captureView:()=>camera&&{
   direction:camera.getWorldDirection(new THREE.Vector3()).negate().toArray(),
   up:new THREE.Vector3(0,1,0).applyQuaternion(camera.quaternion).toArray(),
   projection:camera.isOrthographicCamera?'orthographic':'perspective',
 },pickCuttingParts,openOverall:source=>overallDrawings.open(source)});
 export function setComponentsContext(model,base,user,signInForNotes){
   componentsDialog.setContext(model,base);
-  if (model?.canCreateDrawings !== false) projectDocuments.setContext(model,base);
+  const productionQr=model?.canManage&&user?.preferences?.productionQr
+    ?{format:user.preferences.productionQr,order:model.productionOrder}:undefined;
+  projectDocuments.setContext(model,base,user?.id,productionQr);
+  labelScanner.signedIn=!!user;labelScanner.productionFormat=user?.preferences?.productionQr;
+  labelScanner.modelOrder=model?.productionOrder;labelScanner.printQr=productionQr;
   sceneNotes.setContext(model,base,user,signInForNotes);
 }
-export function setAnalysisContext(model,base,user){modelAnalysis.setContext(model,base,user,current?.root,sceneVisibility);shortcuts.setScope(user?.id);}
+export function setAnalysisContext(model,base,user){modelAnalysis.setContext(model,base,user,current?.root,sceneVisibility);shortcuts.setScope(user??null);}
 let renderer, scene, camera, perspectiveCamera, orthographicCamera, controls, grid, floor, keyLight, viewerZoom, viewerLayout;
 let current = null, loadId = 0, thumbnailURL = null, currentView = 'iso';
+let preliminary = null;
 let textureController = null;
 let xrayView = null;
 let mirrorView=null;
@@ -93,7 +99,7 @@ const assemblyDrawings = new AssemblyDrawings({
     selectPart(null);
   },
   openDocuments:block=>{
-    if(current?.canCreateDrawings&&!busy)return projectDocuments.openForBlock(block);
+    if(current?.canCreateDocumentPacks&&!busy)return projectDocuments.openForBlock(block);
   },
   openPart:part=>partDrawings.show(part),
 });
@@ -166,7 +172,7 @@ const partSearch = new ViewerPartSearch({
     focusLabelParts([node]);
   }
 });
-const labelScanner=new LabelScanner({
+const labelScanner=getLabelScanner({
   beforeOpen:()=>{cancelPanelSelection();assemblyDrawings.endPicking();animationControls.pause();},
   onSelect:parts=>{labelHighlight.select(parts);needsFrame=true;},
   onClear:()=>{labelHighlight.clear();needsFrame=true;},
@@ -233,11 +239,11 @@ function initViewer() {
   controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = false;
   controls.screenSpacePanning = true;
-  viewerZoom=new ViewerZoom(camera,controls,renderer.domElement,()=>current?.meshes||[],()=>{needsFrame=true;});
+  viewerZoom=new ViewerZoom(camera,controls,renderer.domElement,()=>current?.meshes||(preliminary?[preliminary.root]:[]),()=>{needsFrame=true;});
   installPanelPicking(renderer.domElement);
-  controls.addEventListener('change', () => { partDrawings.clearHover(); needsFrame = true; });
+  controls.addEventListener('change', () => { if(preliminary)preliminary.cameraMoved=true;partDrawings.clearHover(); needsFrame = true; });
   controls.addEventListener('start', () => {
-    if (current) {
+    if (current||preliminary) {
       $('view-name').replaceChildren(document.createTextNode('Свободный ракурс '));
       $('mobile-view').value = '';
       document.querySelectorAll('[data-view]').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-pressed', 'false'); });
@@ -313,9 +319,12 @@ $('part-action-hide').onclick=()=>{
   viewerLayout.select('visibility');
   updatePanelControls();
 };
-function drawingHoverAvailable(){
+function partSelectionAvailable(){
   return current&&!busy&&!sceneNotes.placing&&!ruler?.active&&!areaSelection.active&&!selectingPanels&&!assemblyDrawings.picking
-    &&!cuttingPicker.active&&!animationControls.controller?.playing&&!document.querySelector('dialog[open]');
+    &&!cuttingPicker.active&&!document.querySelector('dialog[open]');
+}
+function drawingHoverAvailable(){
+  return partSelectionAvailable()&&!animationControls.controller?.playing;
 }
 function renderView(){
   ruler.checkElementPose();
@@ -331,7 +340,7 @@ function renderView(){
   if(drawingHoverAvailable())partDrawings.renderHover(renderer,camera);else partDrawings.clearHover();
   if(current && !cuttingPicker.active && $('hardware-highlight').checked)hardwareHighlight?.render(renderer,camera);
   if(activePart||activeTreeBranch){
-    if(!drawingHoverAvailable()||!modelTree.selectionTargets(activePart,activeTreeBranch).some(visibleInHierarchy))selectPart(null);
+    if(!partSelectionAvailable()||!modelTree.selectionTargets(activePart,activeTreeBranch).some(visibleInHierarchy))selectPart(null);
     else clickHighlight.render(renderer,camera);
   }
   if(current){
@@ -370,11 +379,32 @@ function setView(view = 'iso') {
   camera=preset.projection==='orthographic'?orthographicCamera:perspectiveCamera;
   viewerZoom.setCamera(camera);
   fitViewerCamera(camera,controls,bounds,{direction:new THREE.Vector3(...preset.direction),up:new THREE.Vector3(...preset.up)});
-  const badge = document.createElement('span'); badge.textContent = '3D';
+  showPreset(view);
+  needsFrame = true;
+}
+function showPreset(view){
+  const preset=VIEW_PRESETS[view],badge = document.createElement('span'); badge.textContent = '3D';
   $('view-name').replaceChildren(document.createTextNode(preset.label + ' '), badge);
   $('mobile-view').value = view;
   document.querySelectorAll('[data-view]').forEach(b => { b.classList.toggle('active', b.dataset.view === view); b.setAttribute('aria-pressed', String(b.dataset.view === view)); });
-  needsFrame = true;
+}
+function releasePanelPreview(){
+  if(!preliminary)return;
+  scene.remove(preliminary.root);disposeModel(preliminary.root);preliminary=null;
+}
+export function showModelPreview(data,projectId){
+  if(current||busy||preliminary)return false;
+  initViewer();resize();
+  const preview=makePanelPreview(data);
+  if(!preview)return false;
+  preliminary={...preview,projectId};scene.add(preview.root);
+  camera=perspectiveCamera;viewerZoom.setCamera(camera);
+  currentView='iso';showPreset('iso');
+  fitViewerCamera(camera,controls,preview.bounds,VIEW_PRESETS.iso);
+  preliminary.cameraMoved=false;
+  environment(preview);
+  $('empty-state').hidden=true;viewport.dataset.sceneQuality='preview';
+  renderView();needsFrame=false;return true;
 }
 function environment(model) {
   const center = model.bounds.getCenter(new THREE.Vector3()), span = Math.max(...model.size);
@@ -406,7 +436,7 @@ function readModel(file) {
   cancelPending = task.cancel;
   return task.result.finally(() => { if (cancelPending === task.cancel) cancelPending = null; });
 }
-export async function openModel(file, projectId = null, prepared = null, {canCreateDrawings = true} = {}) {
+export async function openModel(file, projectId = null, prepared = null, {canCreateDrawings = true, canCreateDocumentPacks = true} = {}) {
   viewerLayout.closeVisibilityPopup();
   if (busy) return;
   if (!modelFileFormat(file.name)) return notify('Выберите модель БАЗИС (.b3d) или PRO100 (.sto, .~sto).');
@@ -434,6 +464,7 @@ export async function openModel(file, projectId = null, prepared = null, {canCre
     if (current) { scene.remove(current.root); disposeModel(current.root); }
     textureController?.abort();
     current = next; current.projectId = projectId; current.canCreateDrawings = canCreateDrawings;
+    current.canCreateDocumentPacks=canCreateDrawings&&canCreateDocumentPacks;
     resetProjectEdges();
     current.unresolvedEdging=isPro100 && (data.sourceMetrics?.unresolvedEdgingChoices>0 || data.sourceMetrics?.unsupportedEdgingContours>0 ||
       data.notices?.some(notice=>notice.code==='edge-side-choice' || notice.code==='edge-unmapped-contour'));
@@ -476,7 +507,7 @@ export async function openModel(file, projectId = null, prepared = null, {canCre
       const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
       return Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
     })():undefined;
-    if(canCreateDrawings)projectDocuments.setModel(root,rooms,data.title,getSourceSha256);
+    if(canCreateDrawings)projectDocuments.setModel(root,rooms,data.title,getSourceSha256,current.canCreateDocumentPacks);
     partSearch.setParts(labelParts,getPartNumbers);
     labelScanner.setParts(labelParts,{title:data.title,getSourceSha256,exportParts:canCreateDrawings?async()=>{
       const [parts,{documentInventoryPart},{isProductionPanel}]=await Promise.all([
@@ -494,7 +525,7 @@ export async function openModel(file, projectId = null, prepared = null, {canCre
         for(let p=node;p&&p!==root;p=p.parent)if(rooms.has(p))return false;
         return true;
       });
-      assemblyDrawings.setModel(current.root,current.meshes,getPartNumbers,blocks);
+      assemblyDrawings.setModel(current.root,current.meshes,getPartNumbers,current.canCreateDocumentPacks?blocks:[]);
     }
     animationControls.setModel(current.root);
     modelDimensions.setModel(root);
@@ -510,7 +541,10 @@ export async function openModel(file, projectId = null, prepared = null, {canCre
     $('explode').value = 0; $('explode-value').textContent = '0%';
     applySceneVisibility();
     current.outlines.forEach(o => { o.visible = $('edges').checked; });
-    scene.add(current.root);mirrorView=new MirrorView(current.root);hardwareBatches=new HardwareBatches(current.root); environment(current); setView('iso');
+    const preserveCamera=preliminary?.cameraMoved&&preliminary.projectId===projectId;
+    releasePanelPreview();
+    scene.add(current.root);mirrorView=new MirrorView(current.root);hardwareBatches=new HardwareBatches(current.root); environment(current);
+    if(!preserveCamera)setView('iso');
     $('empty-state').hidden = true; $('model-info').hidden = false; $('no-model').hidden = true;
     document.querySelectorAll('.model-control').forEach(e => { e.hidden = false; });
     viewerLayout.setAvailable('drawings', canCreateDrawings);
@@ -552,8 +586,9 @@ export async function openModel(file, projectId = null, prepared = null, {canCre
     modelLoadingProgress().update({label:'Модель готова',loaded:1,total:1});
     await paintLoading();
     if(id!==loadId)return false;
+    viewport.dataset.sceneQuality='exact';
     return true;
-  } catch (e) { if (id === loadId) { notify(e.message); if (!current) $('empty-state').hidden = false; } return false; }
+  } catch (e) { if (id === loadId) { releasePanelPreview();delete viewport.dataset.sceneQuality;notify(e.message); if (!current) $('empty-state').hidden = false; } return false; }
   finally { if (id === loadId) busyState(false); }
 }
 $('toast-close').onclick = () => { $('toast').hidden = true; };
@@ -665,6 +700,21 @@ function installPanelPicking(canvas) {
     point.set((x-rect.left)/rect.width*2-1,-(y-rect.top)/rect.height*2+1);
     camera.updateMatrixWorld();raycaster.setFromCamera(point,camera);
   };
+  const canAnimate=()=>Boolean(current&&!busy&&animationControls.controller?.entries.length&&
+    !cuttingPicker.active&&!ruler?.active&&!areaSelection.active&&!selectingPanels&&!assemblyDrawings.picking&&!sceneNotes.placing);
+  const animationBlockAt=(x,y)=>{
+    const rect=canvas.getBoundingClientRect();
+    if(!rect.width||!rect.height)return null;
+    pointRay(x,y,rect);
+    current.root.updateWorldMatrix(true,true);
+    // A stationary surface in front of a drawer also intercepts the gesture.
+    const hit=raycaster.intersectObjects(current.meshes.filter(visibleInHierarchy),false)[0];
+    return animationControls.controller.entryForObject(hit?.object);
+  };
+  shortcuts.bindAnimationClick(canvas,controls,{
+    canAnimate,targetAt:animationBlockAt,
+    activate:block=>animationControls.toggleEntry(block)?'Открываем блок':'Закрываем блок',
+  });
   canvas.addEventListener('pointerdown', e => {
     clearHover();
     pointers.add(e.pointerId);
@@ -699,8 +749,7 @@ function installPanelPicking(canvas) {
     if (!choose) return;
     const rect = canvas.getBoundingClientRect();
     if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) return;
-    point.set((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1);
-    camera.updateMatrixWorld(); raycaster.setFromCamera(point,camera);
+    pointRay(e.clientX,e.clientY,rect);
     if(cuttingPicker.active)cuttingPicker.choose(panelVisibility.pick(raycaster));
     else if(ruler.active)ruler.pick(raycaster,camera,rect,e.pointerType,{xray:$('xray').checked});
     else if(areaSelection.active) areaSelection.pick(raycaster);
@@ -993,7 +1042,7 @@ function cancelViewerTool() {
 function runShortcut(id) {
   if(id==='clearSelection'){
     if(assemblyDrawings.dialog.open)return assemblyDrawings.clearSelectedItem();
-    if(!(activePart||activeTreeBranch)||!drawingHoverAvailable())return false;
+    if(!(activePart||activeTreeBranch)||!partSelectionAvailable())return false;
     selectPart(null);
     return 'Выделение снято';
   }
@@ -1037,6 +1086,7 @@ function runShortcut(id) {
   }
 }
 export function clearModel() {
+  releasePanelPreview();delete viewport.dataset.sceneQuality;
   viewerLayout.closeVisibilityPopup();
   cuttingPicker.cancel();
   viewerLayout.setAvailable('drawings', false);

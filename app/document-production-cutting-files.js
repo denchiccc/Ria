@@ -1,16 +1,14 @@
+import {documentLabel} from './document-locale.js';
 import {documentFileName} from './document-archive.js';
 import {cuttingMaterials,cuttingPartKey,cuttingPartNumber} from './document-cutting-data.js';
 import {productionPanelKey} from './part-identity.js';
 import {generateSketchcutDocuments} from './document-sketchcut-pages.js';
 import {cuttingOmissions,cuttingSheetReferences,sharedCuttingPlan} from './document-supplement-pages.js';
 import {TechnicalDocumentPages} from './document-technical-pages.js';
-import {cuttingExportAttachments,cuttingOperatorPages,cuttingSummaryPages,prepareCuttingOutput} from './document-cutting-output.js';
+import {cuttingExportAttachments,cuttingSummaryPages,prepareCuttingOutput} from './document-cutting-output.js';
 import {cuttingLabelFiles} from './document-cutting-labels.js';
 import {mm} from './drawing-svg.js';
 
-const folder='02_Раскрой/';
-const omittedName='Не размещённые детали.pdf';
-const labelNames=['Этикетки деталей.pdf','Этикетки остатков.pdf'];
 
 export function cuttingBatchQuantity(stamp={}){
   return Number.isSafeInteger(stamp.quantity)&&stamp.quantity>0?stamp.quantity:1;
@@ -18,10 +16,10 @@ export function cuttingBatchQuantity(stamp={}){
 
 export function prepareProductionCuttingPlan(report,{module='all',stamp={},cutting={}}={}){
   const selected=module==='all'?null:(report.modules||[]).find(item=>item.number===module);
-  if(module!=='all'&&!selected)throw Error('Выберите модуль для раскроя.');
+  if(module!=='all'&&!selected)throw Error(documentLabel('Выберите модуль для раскроя.'));
   if(!cuttingMaterials(report,selected).materials.length)return null;
   const quantity=cuttingBatchQuantity(stamp);
-  if(cutting.plan&&(cutting.plan.quantity??1)!==quantity)throw Error('Количество изделий изменилось. Пересчитайте карты раскроя.');
+  if(cutting.plan&&(cutting.plan.quantity??1)!==quantity)throw Error(documentLabel('Количество изделий изменилось. Пересчитайте карты раскроя.'));
   const plan=sharedCuttingPlan(report,selected,cutting.plan,{...cutting,quantity});
   const groups=plan.groups.map(group=>({...group,sheets:group.sheets.filter(sheet=>sheet.placements.length)}));
   return prepareCuttingOutput({...plan,groups},cutting);
@@ -29,9 +27,11 @@ export function prepareProductionCuttingPlan(report,{module='all',stamp={},cutti
 
 export async function generateProductionCuttingFiles(report,options={},plan=prepareProductionCuttingPlan(report,options)){
   const {module='all',stamp={},includeStamp,drawingStyle,onProgress=()=>{},cancelled=()=>false}=options;
-  const checkCancelled=()=>{if(cancelled())throw new DOMException('Отменено','AbortError');};
+  const checkCancelled=()=>{if(cancelled())throw new DOMException(documentLabel('Отменено'),'AbortError');};
   checkCancelled();
-  const files=[],names=new Set([omittedName,'Сводка раскроя.pdf','Порядок резов.pdf',...labelNames].map(name=>name.toLocaleLowerCase('ru')));
+  const folder=documentLabel('02_Раскрой/'),omittedName=documentLabel('Не размещённые детали.pdf');
+  const labelNames=['Этикетки деталей.pdf','Этикетки остатков.pdf'].map(documentLabel);
+  const files=[],names=new Set([omittedName,documentLabel('Сводка раскроя.pdf'),...labelNames].map(name=>name.toLocaleLowerCase('ru')));
   const claim=name=>{const key=name.toLocaleLowerCase('ru');if(names.has(key))return false;names.add(key);return true;};
   const references=plan&&cuttingSheetReferences(plan);
   for(const group of plan?.groups||[]){
@@ -39,10 +39,10 @@ export async function generateProductionCuttingFiles(report,options={},plan=prep
     const base=documentFileName(group.material);
     let name=base.slice(0,130)+'.pdf';
     if(!claim(name)){
-      name=base.slice(0,110)+'-'+group.thickness+' мм.pdf';
-      for(let n=2;!claim(name);n++)name=base.slice(0,105)+'-'+group.thickness+' мм-'+n+'.pdf';
+      name=base.slice(0,110)+'-'+group.thickness+documentLabel(' мм.pdf');
+      for(let n=2;!claim(name);n++)name=base.slice(0,105)+'-'+group.thickness+documentLabel(' мм-')+n+'.pdf';
     }
-    const title='Раскрой · '+group.material;
+    const title=documentLabel('Раскрой · ')+group.material;
     onProgress(title);
     const pages=await generateSketchcutDocuments(report,group,{...options,cuttingPlan:plan,sheetReferences:references,includeNativeNotes:true});
     checkCancelled();
@@ -50,23 +50,20 @@ export async function generateProductionCuttingFiles(report,options={},plan=prep
   }
   const omitted=cuttingOmissions(plan);
   if(omitted.length){
-    onProgress('Не размещённые детали');
+    onProgress(documentLabel('Не размещённые детали'));
     checkCancelled();
     const book=new TechnicalDocumentPages(report,{stamp,includeStamp,drawingStyle,factoryTemplate:'production-bazis'});
-    book.table('Детали, не размещённые на картах',['Поз.','Наименование','Материал','Размер, мм','Кол.','Причина'],[48,122,115,75,35,155],
+    book.table(documentLabel('Детали, не размещённые на картах'),[documentLabel('Поз.'),documentLabel('Наименование'),documentLabel('Материал'),documentLabel('Размер, мм'),documentLabel('Кол.'),documentLabel('Причина')],[48,122,115,75,35,155],
       omissionRows(omitted),{section:'production-unplaced',moduleNumber:module==='all'?'':module});
-    files.push({id:'production-unplaced',title:'Не размещённые детали',archivePath:folder+omittedName,pages:book.finish({includeContents:false})});
+    files.push({id:'production-unplaced',title:documentLabel('Не размещённые детали'),archivePath:folder+omittedName,pages:book.finish({includeContents:false})});
   }
   if(files.length&&options.cutting?.summary){
-    files.unshift({id:'production-cutting-summary',title:'Сводка раскроя',archivePath:folder+'Сводка раскроя.pdf',pages:cuttingSummaryPages(report,plan,stamp,{edgeReservePercent:options.edgeReservePercent,edgeOverhang:options.cutting.edgeOverhang})});
-  }
-  if(options.cutting?.operators&&plan?.sheetCount){
-    files.push({id:'production-cutting-operators',title:'Порядок резов',archivePath:folder+'Порядок резов.pdf',pages:cuttingOperatorPages(report,plan,stamp)});
+    files.unshift({id:'production-cutting-summary',title:documentLabel('Сводка раскроя'),archivePath:folder+documentLabel('Сводка раскроя.pdf'),pages:cuttingSummaryPages(report,plan,stamp)});
   }
   if(options.cutting?.labels&&plan?.sheetCount){
-    onProgress('Этикетки деталей и остатков');
+    onProgress(documentLabel('Этикетки деталей и остатков'));
     checkCancelled();
-    for(const file of await cuttingLabelFiles(plan,stamp,{cancelled,labelSettings:options.cutting.labelFormat,sourceSha256:options.sourceSha256})){
+    for(const file of await cuttingLabelFiles(plan,stamp,{cancelled,labelSettings:options.cutting.labelFormat,sourceSha256:options.sourceSha256,productionQr:options.productionQr})){
       files.push({...file,archivePath:folder+file.title+'.pdf'});
     }
   }
@@ -91,11 +88,11 @@ function omissionRows(omitted){
 }
 
 export async function generateStandaloneCuttingFiles(report,options={}){
-  if(options.cancelled?.())throw new DOMException('Отменено','AbortError');
+  if(options.cancelled?.())throw new DOMException(documentLabel('Отменено'),'AbortError');
   const plan=prepareProductionCuttingPlan(report,options);
-  if(!plan)throw Error('В выбранном составе нет плитных деталей для раскроя.');
-  if(!plan.groups.length)throw Error('Нет включённых материалов для раскроя. Отметьте нужные материалы в настройках.');
+  if(!plan)throw Error(documentLabel('В выбранном составе нет плитных деталей для раскроя.'));
+  if(!plan.groups.length)throw Error(documentLabel('Нет включённых материалов для раскроя. Отметьте нужные материалы в настройках.'));
   const files=await generateProductionCuttingFiles(report,options,plan);
-  if(!files.length)throw Error('Не удалось разместить детали на листах. Проверьте размеры листа и направление текстуры.');
+  if(!files.length)throw Error(documentLabel('Не удалось разместить детали на листах. Проверьте размеры листа и направление текстуры.'));
   return files;
 }

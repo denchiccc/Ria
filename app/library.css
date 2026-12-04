@@ -117,7 +117,16 @@ html[data-starting-library] .library-startup-label{display:inline}
 .library-format-tabs [role=tab]:focus-visible,#library-format-panel:focus-visible{outline:2px solid #538571;outline-offset:3px}
 .library-model .card-details .card-format{display:inline-block;margin-bottom:7px;color:var(--green);font-size:12px;font-weight:600;letter-spacing:.04em}
 .source-model-info{font-size:12px;line-height:1.65;color:var(--muted)}.source-model-info summary{cursor:pointer;color:var(--green);font-weight:600;min-height:44px;padding:12px 0}.source-model-info p{margin:8px 0}
-@media(max-width:600px){.library-format-tabs{margin-top:18px;gap:8px}.library-format-tabs [role=tab]{flex:1;min-width:0;padding:10px 12px;font-size:13px}}
+@media(max-width:600px){
+  .library-format-tabs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.5fr);margin-top:18px;gap:4px}
+  .library-format-tabs [role=tab]{min-width:0;padding:6px 3px;gap:4px;font-size:clamp(11px,3vw,13px)}
+  .library-format-tabs [role=tab] span{flex:none;padding:2px 4px;min-width:16px}
+}
+.sketch-upload-drop{padding:24px 12px;text-align:center;background:var(--soft);border:1px dashed #9eb29d;border-radius:10px}
+.sketch-upload-drop.is-dragging{border-color:var(--green);background:#e4eddf}
+.sketch-upload-actions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0}
+.sketch-upload-models{margin-top:12px}
+#sketch-upload-dialog progress{width:100%;accent-color:var(--green)}
 
 /* Keep the main action visible and secondary actions in one disclosure. */
 .library-model{display:flex;flex-direction:column}

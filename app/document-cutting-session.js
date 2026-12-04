@@ -17,8 +17,13 @@ const normalizedGroups=groups=>Array.isArray(groups)?groups.filter(group=>Array.
 const settingKey=(settings,module)=>{
   const {cutting}=settings;
   return JSON.stringify([module,settings.stamp.quantity,
-    Object.fromEntries(Object.entries(cutting).filter(([key])=>!nonLayoutFields.includes(key)&&(key!=='workshopExtraSheets'||cutting.optimization==='workshop')))]);
+    Object.fromEntries(Object.entries(cutting).filter(([key,value])=>!nonLayoutFields.includes(key)
+      &&(key!=='edgeSettingsMode'||value==='model')&&(key!=='workshopExtraSheets'||cutting.optimization==='workshop')))]);
 };
+
+export function matchingCuttingPlan(session,settings,module){
+  return session?.plan&&!session.invalid&&settings&&session.key===settingKey(settings,module)?session.plan:null;
+}
 
 async function request(path,{method='GET',body}={}){
   return withRequestTimeout(null,15000,async signal=>{
@@ -114,7 +119,7 @@ export class CuttingSession{
   }
 
   planForSettings(settings,module){
-    return this.plan&&!this.invalid&&this.key===settingKey(settings,module)?this.plan:null;
+    return matchingCuttingPlan(this,settings,module);
   }
 
   updateFacadeSelection(selection){
@@ -324,9 +329,10 @@ export class CuttingSession{
     }
     docs.renderCuttingMaterials();
     docs.saveSettings();
-    docs.invalidate();
+    docs.invalidateCuttingSettings();
     docs.$('status').textContent='Запас из склада подключён. Пересчитайте карту.';
-    docs.$('build').scrollIntoView({block:'nearest'});
+    const build=docs.cutMode==='cnc'?docs.$('cnc-workspace').querySelector('[data-cnc="calculate"]'):docs.$('build');
+    build?.scrollIntoView({block:'nearest'});
   }
 
   usedSheets(){return this.plan.groups.flatMap(group=>group.sheets.filter(sheet=>sheet.placements.length).map(sheet=>({group,sheet})));}

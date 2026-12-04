@@ -1,6 +1,7 @@
 const $=id=>document.getElementById(id);
 let model=null,link=null,busy=false,generation=0,createWithoutDrawings=false,createAllowDownload=false;
 let adminMode=false,loaded=false;
+let createWithoutPacks=false;
 let qrUrl='',qrPending=false;
 function linkUrl(){return `${adminMode?'/api/admin/models':'/api/models'}/${encodeURIComponent(model.id)}/public-link`;}
 async function request(method='GET',input){const r=await fetch(linkUrl(),{method,cache:'no-store',headers:{'X-Requested-With':'BazisView',...(input?{'Content-Type':'application/json'}:{})},...(input?{body:JSON.stringify(input)}:{})});const d=await r.json();if(!r.ok)throw Error(d.error||'Не удалось изменить ссылку.');return d;}
@@ -64,6 +65,8 @@ function render(){
   $('public-link-drawings-option').hidden=false;
   $('public-link-no-drawings').checked=noDrawings;
   $('public-link-no-drawings').disabled=busy||!loaded||readOnly;
+  $('public-link-no-packs').checked=noDrawings||(link?link.noCuttingDocuments===true:createWithoutPacks);
+  $('public-link-no-packs').disabled=busy||!loaded||readOnly||noDrawings;
   $('public-link-download-option').hidden=false;
   $('public-link-download').checked=!noDrawings&&(link?link.allowDownload===true:createAllowDownload);
   $('public-link-download').disabled=busy||!loaded||readOnly||noDrawings;
@@ -73,7 +76,7 @@ function render(){
 export async function openPublicShare(next,{admin=false}={}){
   if(busy||(!admin&&!next.canManage))return;
   const id=++generation;
-  model=next;link=null;loaded=false;adminMode=admin;createWithoutDrawings=false;createAllowDownload=false;
+  model=next;link=null;loaded=false;adminMode=admin;createWithoutDrawings=false;createAllowDownload=false;createWithoutPacks=false;
   $('public-share-title').textContent=next.title;
   const owner=$('public-share-owner');
   if(owner){owner.hidden=!admin||!next.ownerName;owner.textContent=owner.hidden?'':`Владелец: ${next.ownerName}`;}
@@ -94,7 +97,7 @@ async function saveLink(method,settings){
 }
 $('public-link-create').onclick=async()=>{
   if(busy||!loaded||link)return;
-  await saveLink('POST',{noDrawings:createWithoutDrawings,allowDownload:!createWithoutDrawings&&createAllowDownload});
+  await saveLink('POST',{noDrawings:createWithoutDrawings,allowDownload:!createWithoutDrawings&&createAllowDownload,noCuttingDocuments:createWithoutPacks});
 };
 $('public-link-no-drawings').onchange=async()=>{
   if(busy||!loaded||(adminMode&&link))return;
@@ -107,6 +110,12 @@ $('public-link-download').onchange=async()=>{
   const allowDownload=$('public-link-download').checked;
   if(!link){createAllowDownload=allowDownload;return;}
   await saveLink('PATCH',{allowDownload});
+};
+$('public-link-no-packs').onchange=async()=>{
+  if(busy||!loaded||(adminMode&&link)||(link?link.noDrawings:createWithoutDrawings))return;
+  const noCuttingDocuments=$('public-link-no-packs').checked;
+  if(!link){createWithoutPacks=noCuttingDocuments;return;}
+  await saveLink('PATCH',{noCuttingDocuments});
 };
 function prepareSharedModel(){
   fetch(linkUrl()+'/prepare',{method:'POST',headers:{'X-Requested-With':'BazisView'}}).catch(()=>{});
@@ -150,7 +159,7 @@ $('public-revoke-cancel').onclick=()=>{$('public-revoke-confirm').hidden=true;};
 $('public-revoke-yes').onclick=async()=>{
   if(busy||adminMode||!link)return;
   const id=generation;busy=true;$('public-revoke-yes').disabled=true;render();
-  try{await request('DELETE');if(id===generation){link=null;createWithoutDrawings=false;createAllowDownload=false;$('public-revoke-confirm').hidden=true;}}
+  try{await request('DELETE');if(id===generation){link=null;createWithoutDrawings=false;createAllowDownload=false;createWithoutPacks=false;$('public-revoke-confirm').hidden=true;}}
   catch(e){if(id===generation){$('public-link-error').textContent=e.message;$('public-link-error').hidden=false;}}
   finally{if(id===generation){busy=false;$('public-revoke-yes').disabled=false;render();}}
 };

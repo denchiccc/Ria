@@ -1,0 +1,27 @@
+:root{color-scheme:light;--ink:#25382f;--muted:#536259;--green:#2e5947;--border:#d3dbce;--paper:#f6f7f1}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 "Segoe UI",Arial,sans-serif}
+header{background:#fff;border-bottom:1px solid var(--border)}
+.wrap{width:min(100% - 36px,960px);margin-inline:auto}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:72px}
+a{color:var(--green);text-underline-offset:.2em}
+.brand,.back{display:inline-flex;align-items:center;gap:9px;min-height:44px;text-decoration:none;font-weight:650}
+.brand{color:var(--ink);font-size:17px;letter-spacing:-.04em}.brand span span{color:var(--muted);font-weight:450}
+.back{font-size:14px}.back:hover,footer a:hover{text-decoration:underline}
+main{padding-block:clamp(32px,6vw,74px) 32px}
+h1,h2,p{margin:0}h1{font-size:clamp(34px,5.5vw,62px);line-height:1.06;letter-spacing:-.05em}
+.intro{max-width:54ch;margin:14px 0 24px;color:var(--muted);font-size:clamp(16px,2vw,19px)}
+.status-actions{display:flex;gap:12px;align-items:center}
+.status-actions>:not([hidden]){margin-top:8px}
+h2{font-size:clamp(22px,2.8vw,30px);line-height:1.17;letter-spacing:-.035em;overflow-wrap:anywhere}
+button,.primary{display:inline-flex;align-items:center;justify-content:center;min-height:44px;border-radius:8px;padding:9px 16px;font:650 14px/1.35 "Segoe UI",Arial,sans-serif;cursor:pointer}
+button{background:transparent;border:1px solid var(--border);color:var(--green)}
+.primary{margin-top:auto;background:var(--green);border:1px solid var(--green);color:white;text-decoration:none}
+.primary:hover:not(:disabled){background:#214737}
+button:disabled{cursor:default;background:#edf0e8;border-color:#d6dfd3;color:#5c685f}
+:focus-visible{outline:3px solid #aa542b;outline-offset:3px}
+footer{display:flex;flex-wrap:wrap;gap:6px 20px;border-top:1px solid var(--border);padding-block:16px 36px}
+footer a{font-size:14px;display:inline-flex;align-items:center;min-height:44px}
+@media(max-width:480px){.top{min-height:62px}.wrap{width:calc(100% - 28px)}.primary{width:100%}}
+

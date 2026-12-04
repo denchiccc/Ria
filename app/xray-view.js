@@ -100,5 +100,5 @@ export class XRayView {
     this.hardwareHidden.dispose();this.hardwareVisible.dispose();
   }
 }
-
-
+
+

@@ -115,6 +115,7 @@ export function buildSourceDocumentDimensions(render,{project=render.project,dim
     if(points.some(p=>!Array.isArray(p)||p.length<2||!p.slice(0,2).every(Number.isFinite)))continue;
     const startIndex=items.length,[a,b,c,d,t]=points,dx=d[0]-c[0],dy=d[1]-c[1],length=Math.hypot(dx,dy);
     if(length<1e-6)continue;
+    const dimensionKey=JSON.stringify(['source',dimension.node?.userData?.analysisKey??dimension.id??null,dimension.points.slice(0,2).map(({x,y,z})=>[x,y,z].map(v=>v.toFixed(3)))]);
     const u=[dx/length,dy/length],normal=[-u[1],u[0]],extension=[(c[0]-a[0]+d[0]-b[0])/2,(c[1]-a[1]+d[1]-b[1])/2];
     let sign=extension[0]*normal[0]+extension[1]*normal[1]<0?-1:1;
     if(Math.hypot(...extension)<1e-6)sign=normal[1]>0?-1:1;
@@ -131,9 +132,12 @@ export function buildSourceDocumentDimensions(render,{project=render.project,dim
     // gap perpendicular to its line keeps a horizontal PDF label readable.
     const gap=Math.abs(outward[0])*width/2+Math.abs(outward[1])*fontSize/2+3;
     const x=t[0]+outward[0]*gap-width/2,y=t[1]+outward[1]*gap+fontSize*.32;
-    if(dimension.measurementKind)for(let i=startIndex;i<items.length;i++)items[i].assemblyMeasurement=dimension.measurementKind;
+    for(let i=startIndex;i<items.length;i++){
+      items[i].dimensionKey=dimensionKey;
+      if(dimension.measurementKind)items[i].assemblyMeasurement=dimension.measurementKind;
+    }
     const span={kind:dimension.measurementKind??'source',sourceId:dimension.id,value:dimension.value,from:c,to:d,anchors:[a,b],textPoint:t};spans.push(span);
-    labels.push({text:label,x,y,width,outward,span,...(dimension.measurementKind?{dimensionLine,owned:items.slice(startIndex)}:{})});
+    labels.push({text:label,x,y,width,outward,span,dimensionKey,...(dimension.measurementKind?{dimensionLine,owned:items.slice(startIndex)}:{})});
   }
   // All authored lines are fixed before typesetting. Only a colliding label
   // moves perpendicular to its own line; its authored TextOffset and span are
@@ -159,7 +163,7 @@ export function buildSourceDocumentDimensions(render,{project=render.project,dim
         Object.assign(label.dimensionLine,{x2:firstEnd[0],y2:firstEnd[1]});
         segments.find(s=>s.item===label.dimensionLine).b=firstEnd;
         items.push(second);segments.push(asSegment(second));occupied.push(rect);
-        texts.push({kind:'text',text:label.text,x,y,size:fontSize,bold:false,color,assemblyMeasurement:label.span.kind});
+        texts.push({kind:'text',text:label.text,x,y,size:fontSize,bold:false,color,assemblyMeasurement:label.span.kind,dimensionKey:label.dimensionKey});
         include(rect.left,rect.top);include(rect.right,rect.bottom);placed=true;break;
       }
       if(!placed){
@@ -191,11 +195,11 @@ export function buildSourceDocumentDimensions(render,{project=render.project,dim
         // perpendicular indicator at the new label instead of crossing text.
         start=[end[0]-o[0]*4,end[1]-o[1]*4];leader={a:start,b:end,width:.35};
       }
-      if(!occupied.some(r=>dimensionSegmentHitsRect(leader,expandDimensionRect(r,.8)))){line(start,end,extensionColor,.35);items.at(-1).role='source-label-leader';segments.push(leader);}
+      if(!occupied.some(r=>dimensionSegmentHitsRect(leader,expandDimensionRect(r,.8)))){line(start,end,extensionColor,.35);Object.assign(items.at(-1),{role:'source-label-leader',dimensionKey:label.dimensionKey});segments.push(leader);}
     }
     occupied.push(rect);include(rect.left-.25,rect.top-.25);include(rect.right+.25,rect.bottom+.25);
     label.span.labelShift=shift;label.span.labelBounds=rect;
-    texts.push({kind:'text',text:label.text,x,y,size:fontSize,bold:false,color,...(label.span.kind==='source'?{}:{assemblyMeasurement:label.span.kind})});
+    texts.push({kind:'text',text:label.text,x,y,size:fontSize,bold:false,color,dimensionKey:label.dimensionKey,...(label.span.kind==='source'?{}:{assemblyMeasurement:label.span.kind})});
   }
   items.push(...texts);
   return {items:items.filter(item=>!removed.has(item)),spans,bounds:items.length?bounds:null,lanes:{horizontal:0,vertical:0},overflow:false,diagnostics:{unplaced}};

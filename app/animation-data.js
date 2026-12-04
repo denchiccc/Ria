@@ -1,4 +1,5 @@
 import * as THREE from '/vendor/three.module.js';
+import {assignDrawerFrontOwners} from './drawer-front-animation.js';
 
 // AxisStart/AxisEnd are in the animated block's own coordinate system.
 export function animationTransform(basePosition,baseQuaternion,animation,amount,center=new THREE.Vector3()) {
@@ -44,6 +45,29 @@ export class ModelAnimations {
       const names=[];for(let n=node;n&&n!==root;n=n.parent)if(n.name)names.unshift(n.name);
       this.entries.push({node,animation:node.userData.animation,position:node.position.clone(),quaternion:node.quaternion.clone(),center:localBoundsCenter(node),amount:0,path:names.join(' / ')});
     });
+    this.entryByNode=new Map(this.entries.map(entry=>[entry.node,entry]));
+    const slides=new Map(this.entries.filter(entry=>entry.animation.type===2).map(entry=>[entry.node.uuid,entry]));
+    if(slides.size){
+      assignDrawerFrontOwners(root);
+      root.updateWorldMatrix(true,true);
+      root.traverse(node=>{
+        const owner=slides.get(node.userData.drawerAnimationOwner);
+        if(!owner||!node.parent||this.entryForObject(node))return;
+        const relative=node.parent.matrixWorld.clone().invert().multiply(owner.node.matrixWorld);
+        const travel=new THREE.Vector3(...owner.animation.end).applyMatrix4(relative)
+          .sub(new THREE.Vector3(...owner.animation.start).applyMatrix4(relative));
+        (owner.fronts??=[]).push({node,position:node.position.clone(),travel});
+        this.entryByNode.set(node,owner);
+      });
+    }
+  }
+  entryForObject(object) {
+    for(let node=object;node;node=node.parent){
+      const entry=this.entryByNode.get(node);
+      if(entry)return entry;
+      if(node===this.root)break;
+    }
+    return null;
   }
   get playing(){return this.tracks.size>0;}
   get moved(){return this.entries.some(e=>e.amount>0);}
@@ -51,11 +75,31 @@ export class ModelAnimations {
     entry.amount=THREE.MathUtils.clamp(amount,0,1);
     const transform=animationTransform(entry.position,entry.quaternion,entry.animation,entry.amount,entry.center);
     entry.node.position.copy(transform.position);entry.node.quaternion.copy(transform.quaternion);
+    for(const front of entry.fronts||[])front.node.position.copy(front.position).addScaledVector(front.travel,entry.amount);
   }
   set(entries,amount){this.pause();for(const e of entries)this.apply(e,amount);this.root.updateMatrixWorld(true);}
   play(entries,target,time=performance.now()) {
     this.update(time);this.pause();
-    for(const entry of entries){const distance=Math.abs(target-entry.amount);if(distance<1e-6)continue;this.tracks.set(entry,{from:entry.amount,target,start:time,duration:entry.animation.duration*1000*distance});}
+    for(const entry of entries)this.startTrack(entry,target,time);
+  }
+  startTrack(entry,target,time) {
+    this.tracks.delete(entry);
+    const distance=Math.abs(target-entry.amount);
+    if(distance<1e-6)return;
+    this.tracks.set(entry,{from:entry.amount,target,start:time,duration:entry.animation.duration*1000*distance});
+  }
+  toggleEntry(entry,{instant=false,time=performance.now()}={}) {
+    this.update(time);
+    const previousTarget=this.tracks.get(entry)?.target??entry.amount;
+    const target=previousTarget>.5?0:1;
+    if(instant){
+      this.tracks.delete(entry);
+      this.apply(entry,target);
+      this.root.updateMatrixWorld(true);
+    }else{
+      this.startTrack(entry,target,time);
+    }
+    return target;
   }
   update(time) {
     if(!this.playing)return false;

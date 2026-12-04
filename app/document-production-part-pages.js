@@ -1,3 +1,4 @@
+import {documentLabel,documentMessage,documentCutoutName} from './document-locale.js';
 import {TechnicalDocumentPages} from './document-technical-pages.js';
 import {projectPoint,viewSize,faceLoops,holeInView,holePoint,groovePoints,clipOperations,pocketEndOutline,pocketSectionTrace} from './drawing-data.js';
 import {cutoutDimensionMask} from './document-cutout-annotations.js';
@@ -10,6 +11,7 @@ import {appendGolaPages} from './document-gola-pages.js';
 import {orderPartDrawingRecords,partModuleLines} from './document-module-order.js';
 import {createDocumentModelLocator,appendDocumentModelLocator,modelLocatorTargets} from './document-model-locator.js';
 import {partDrawingGroupTitle,partDrawingInstancePosition,productionPanelKey} from './part-identity.js';
+import {tagPartDimension} from './document-part-dimension-edits.js';
 
 const INK='#000000',FINE='#555555',EPS=.025;
 const clean=v=>String(v??'').replace(/\s+/gu,' ').trim();
@@ -103,7 +105,7 @@ function operationTargets(record,side,classes){
   const d=record.drawing,targets=[];
   for(const group of classes)for(const h of group.holes){
     if(!h.axial||!h.knownSide||!holeInView(h,side)||h.side!==side&&!point(h.exit,3))continue;
-    targets.push({number:holeNumber(h),numbers:holeAliases(h),point:holePoint(h,side,d.dimensions),sourcePoint:(h.side===side?h.entry:h.exit).slice(),group:group.key,description:`${group.holes.length} отв. Ø${mm(h.diameter)}${h.through?' скв.':' × '+mm(h.depth)}`});
+    targets.push({number:holeNumber(h),numbers:holeAliases(h),point:holePoint(h,side,d.dimensions),sourcePoint:(h.side===side?h.entry:h.exit).slice(),group:group.key,description:documentMessage`${group.holes.length} отв. Ø${mm(h.diameter)}${h.through?documentLabel(' скв.'):' × '+mm(h.depth)}`});
   }
   const addArea=(op,kind,index)=>{
     let points=[];
@@ -111,7 +113,7 @@ function operationTargets(record,side,classes){
     else if(face(side)&&(op.through||op.side===side||(op.sides||[]).includes(side)))points=(op.boundaryPoints||op.points||[]).map(p=>projectPoint([...p,0],side,d.dimensions));
     if(!validPath(points))return;
     const b=machiningBounds(points),number=op.label||`${kind==='groove'?'П':'В'}${index+1}`;
-    const description=`${number}: ${mm(b.width)} × ${mm(b.height)}${Number.isFinite(op.depth)?'; гл. '+mm(op.depth):''}`;
+    const description=`${number}: ${mm(b.width)} × ${mm(b.height)}${Number.isFinite(op.depth)?documentLabel('; гл. ')+mm(op.depth):''}`;
     for(const axis of [0,1]){
       const min=points.reduce((a,p)=>p[axis]<a[axis]?p:a),max=points.reduce((a,p)=>p[axis]>a[axis]?p:a);
       for(const p of [min,max])targets.push({number,point:p,group:kind+number,description,extentAxis:axis});
@@ -122,7 +124,7 @@ function operationTargets(record,side,classes){
   if(face(side))for(const [i,c]of(d.contour||[]).entries())if(!record.hiddenCutoutDimensions?.has(c)&&(c.type==='arc'||c.type==='circle')){
     const number=c.label||'К'+(i+1),center=c.c||c.circle?.center;if(point(center))targets.push({number,point:projectPoint([...center,0],side,d.dimensions),group:number,description:`${number}: ${c.type==='circle'?'Ø'+mm(c.radius*2):'R'+mm(Math.hypot(c.a[0]-center[0],c.a[1]-center[1]))}`});
   }
-  for(const clip of clipOperations(d,side))for(const p of clip.points)targets.push({number:clip.label,point:p,group:'clip-'+clip.label,description:'Линия среза '+clip.label});
+  for(const clip of clipOperations(d,side))for(const p of clip.points)targets.push({number:clip.label,point:p,group:'clip-'+clip.label,description:documentLabel('Линия среза ')+clip.label});
   return targets;
 }
 function selectedSides(record){
@@ -238,28 +240,28 @@ function singleViewGraph(record,classes,rect,font,side,selectedNumbers,settings)
 function drawingNotes(record,lengthOnly){
   const d=record.drawing,notes=[...partModuleLines({...record,quantity:1})],axis=longitudinalAxis(d.dimensions),coordinate=axisName(axis);
   const location=b=>lengthOnly&&b?'; '+coordinate+' '+mm(axis===0?b.x:b.y)+'–'+mm(axis===0?b.right:b.top):'';
-  for(const [i,g]of(d.grooves||[]).entries()){const b=validPath(g.points)?machiningBounds(g.points):null;notes.push(`${g.label||'П'+(i+1)} ${machiningType(g)}; ${b?mm(b.width)+' × '+mm(b.height)+location(b):'координаты не прочитаны'}; ${Number.isFinite(g.depth)?'гл. '+mm(g.depth):'глубина не прочитана'}; ${(g.sides||[]).map(sideText).join('/')}; ${machiningRadii(g).map(r=>'R'+mm(r)).join('; ')} ${clean(g.name)}`);}
-  for(const [i,c]of(d.cutouts||[]).entries()){if(record.hiddenCutoutDimensions?.has(c))continue;const b=validPath(c.points)?machiningBounds(c.points):null,circle=c.circle||(c.type==='circle'&&point(c.c)?{center:c.c,radius:c.radius}:null);notes.push(`${c.label||'В'+(i+1)} Вырез ${circle?'Ø'+mm(circle.radius*2):b?mm(b.width)+' × '+mm(b.height):'координаты не прочитаны'}${location(b)}; ${c.through?'скв.':'гл. '+mm(c.depth)}; ${c.side||'A/B'}; ${machiningRadii(c).map(r=>'R'+mm(r)).join('; ')} ${clean(c.name)}`);}
-  for(const [i,c]of(d.contour||[]).entries())if(!record.hiddenCutoutDimensions?.has(c)&&(c.type==='arc'||c.type==='circle')){const r=c.type==='circle'?c.radius:point(c.a)&&point(c.c)?Math.hypot(c.a[0]-c.c[0],c.a[1]-c.c[1]):null;notes.push(`${c.label||'К'+(i+1)} ${c.type==='circle'?'Ø'+mm(r*2):'R'+mm(r)}; центр ${lengthOnly?coordinate:'XY'} ${point(c.c)?lengthOnly?mm(c.c[axis]):c.c.map(mm).join('; '):'не прочитан'}`);}
+  for(const [i,g]of(d.grooves||[]).entries()){const b=validPath(g.points)?machiningBounds(g.points):null;notes.push(`${g.label||'П'+(i+1)} ${machiningType(g)}; ${b?mm(b.width)+' × '+mm(b.height)+location(b):documentLabel('координаты не прочитаны')}; ${Number.isFinite(g.depth)?documentLabel('гл. ')+mm(g.depth):documentLabel('глубина не прочитана')}; ${(g.sides||[]).map(sideText).join('/')}; ${machiningRadii(g).map(r=>'R'+mm(r)).join('; ')} ${clean(g.name)}`);}
+  for(const [i,c]of(d.cutouts||[]).entries()){if(record.hiddenCutoutDimensions?.has(c))continue;const b=validPath(c.points)?machiningBounds(c.points):null,circle=c.circle||(c.type==='circle'&&point(c.c)?{center:c.c,radius:c.radius}:null);notes.push(documentMessage`${c.label||'В'+(i+1)} Вырез ${circle?'Ø'+mm(circle.radius*2):b?mm(b.width)+' × '+mm(b.height):documentLabel('координаты не прочитаны')}${location(b)}; ${c.through?documentLabel('скв.'):documentLabel('гл. ')+mm(c.depth)}; ${c.side||'A/B'}; ${machiningRadii(c).map(r=>'R'+mm(r)).join('; ')} ${clean(documentCutoutName(c))}`);}
+  for(const [i,c]of(d.contour||[]).entries())if(!record.hiddenCutoutDimensions?.has(c)&&(c.type==='arc'||c.type==='circle')){const r=c.type==='circle'?c.radius:point(c.a)&&point(c.c)?Math.hypot(c.a[0]-c.c[0],c.a[1]-c.c[1]):null;notes.push(documentMessage`${c.label||'К'+(i+1)} ${c.type==='circle'?'Ø'+mm(r*2):'R'+mm(r)}; центр ${lengthOnly?coordinate:'XY'} ${point(c.c)?lengthOnly?mm(c.c[axis]):c.c.map(mm).join('; '):documentLabel('не прочитан')}`);}
   for(const [i,c]of(d.clipPlanes||[]).entries()){
-    const number='С'+(i+1),views=['A','B'].flatMap(side=>clipOperations(d,side).filter(clip=>clip.label===number).map(clip=>{const [a,b]=clip.points,angle=Math.atan2(Math.abs(b[1]-a[1]),Math.abs(b[0]-a[0]))*180/Math.PI;return `${side}: ${lengthOnly?coordinate:'XY'} ${lengthOnly?mm(a[axis]):a.map(mm).join('; ')} → ${lengthOnly?mm(b[axis]):b.map(mm).join('; ')}; угол линии ${mm(angle)}°`;}));notes.push(`${number} Срез. ${views.join(' / ')||'Линия на пласти не определяется однозначно; см. сечение / вид стороны.'}`);
+    const number='С'+(i+1),views=['A','B'].flatMap(side=>clipOperations(d,side).filter(clip=>clip.label===number).map(clip=>{const [a,b]=clip.points,angle=Math.atan2(Math.abs(b[1]-a[1]),Math.abs(b[0]-a[0]))*180/Math.PI;return documentMessage`${side}: ${lengthOnly?coordinate:'XY'} ${lengthOnly?mm(a[axis]):a.map(mm).join('; ')} → ${lengthOnly?mm(b[axis]):b.map(mm).join('; ')}; угол линии ${mm(angle)}°`;}));notes.push(documentMessage`${number} Срез. ${views.join(' / ')||documentLabel('Линия на пласти не определяется однозначно; см. сечение / вид стороны.')}`);
   }
-  for(const [i,b]of(d.butts||[]).entries()){const edge=bandsInView(d,'A').find(e=>e.label==='Кр'+(i+1));notes.push(`КР${i+1} ${clean(b.material)||'материал не прочитан'}; ${Number.isFinite(b.thickness)?mm(b.thickness)+' мм':'толщина не прочитана'}; A: ${edge?.location||'связь с контуром не прочитана'}`);}
-  for(const h of record.holes||[])if(h.kind!=='hole')notes.push(`${holeNumber(h)}: ${clean(record.rows?.find(r=>r[0]===holeNumber(h))?.join(' · '))||'Сверление не прочитано'}`);
+  for(const [i,b]of(d.butts||[]).entries()){const edge=bandsInView(d,'A').find(e=>e.label==='Кр'+(i+1));notes.push(`КР${i+1} ${clean(b.material)||documentLabel('материал не прочитан')}; ${Number.isFinite(b.thickness)?mm(b.thickness)+documentLabel(' мм'):documentLabel('толщина не прочитана')}; A: ${documentLabel(edge?.location)||documentLabel('связь с контуром не прочитана')}`);}
+  for(const h of record.holes||[])if(h.kind!=='hole')notes.push(`${holeNumber(h)}: ${clean(record.rows?.find(r=>r[0]===holeNumber(h))?.join(' · '))||documentLabel('Сверление не прочитано')}`);
   if((record.instances?.length||0)>1)for(const instance of record.instances)notes.push(`${partDrawingInstancePosition(instance)}: ${clean(instance.name)}${instance.moduleNumber||instance.moduleName?' · '+[instance.moduleNumber,instance.moduleName].filter(Boolean).map(clean).join(' '):''}`);
-  if((record.quantity||1)===1&&record.name.length>100)notes.push(`Наименование: ${record.name}`);
+  if((record.quantity||1)===1&&record.name.length>100)notes.push(documentMessage`Наименование: ${record.name}`);
   for(const warning of unique([...(record.warnings||[]),...(record.holes||[]).flatMap(h=>h.notes||[])]))notes.push(warning);
   return notes;
 }
 function tablePlan(record,classes,width,font,settings){
   const lengthOnly=settings.axes==='length';
   const widths=(!settings.holeTable?[1]:lengthOnly?[.17,.14,.13,.14,.21,.21]:[.12,.12,.11,.12,.18,.18,.17]).map(v=>v*width);
-  const leading=font*1.4+1,header=!settings.holeTable?['Обработки']:lengthOnly?['№','Ст.','D','H','X от 0','Y от 0']:['№','Ст.','D','H','X','Y','Z'];
+  const leading=font*1.4+1,header=!settings.holeTable?[documentLabel('Обработки')]:lengthOnly?['№',documentLabel('Ст.'),'D','H',documentLabel('X от 0'),documentLabel('Y от 0')]:['№',documentLabel('Ст.'),'D','H','X','Y','Z'];
   const rows=[{kind:'header',cells:header,height:leading+2}];
-  for(const group of classes){const ids=settings.holeTable?'':group.holes.flatMap(holeAliases).join(', ')+' · '+sideText(group.side)+' · ',text=`${ids}${group.holes.length} отв. Ø${mm(group.diameter)}${group.through?' скв.':' × '+mm(group.depth)}${group.sources.length?'; '+group.sources.join(' · '):''}`;const lines=wrap(text,width-4,font);rows.push({kind:'group',text,lines,height:lines.length*leading+2,group});
+  for(const group of classes){const ids=settings.holeTable?'':group.holes.flatMap(holeAliases).join(', ')+' · '+sideText(group.side)+' · ',text=documentMessage`${ids}${group.holes.length} отв. Ø${mm(group.diameter)}${group.through?documentLabel(' скв.'):' × '+mm(group.depth)}${group.sources.length?'; '+group.sources.join(' · '):''}`;const lines=wrap(text,width-4,font);rows.push({kind:'group',text,lines,height:lines.length*leading+2,group});
     if(!settings.holeTable)continue;
     // The table uses one part datum for every entry, even when the drawing mirrors side B.
-    for(const hole of group.holes){const p=hole.entry||[],cells=[holeAliases(hole).join('/'),sideText(hole.side),mm(hole.diameter),hole.through?'скв.':mm(hole.depth),...(lengthOnly?[mm(p[0]),mm(p[1])]:p.map(mm))];const lines=cells.map((v,i)=>wrap(v,widths[i]-3,font));rows.push({kind:'hole',hole,cells,lines,height:Math.max(...lines.map(v=>v.length))*leading+1});}
+    for(const hole of group.holes){const p=hole.entry||[],cells=[holeAliases(hole).join('/'),sideText(hole.side),mm(hole.diameter),hole.through?documentLabel('скв.'):mm(hole.depth),...(lengthOnly?[mm(p[0]),mm(p[1])]:p.map(mm))];const lines=cells.map((v,i)=>wrap(v,widths[i]-3,font));rows.push({kind:'hole',hole,cells,lines,height:Math.max(...lines.map(v=>v.length))*leading+1});}
   }
   for(const text of drawingNotes(record,lengthOnly)){const lines=wrap(text,width-4,font);rows.push({kind:'note',text,lines,height:lines.length*leading+2});}
   return {width,font,widths,leading,rows,height:rows.reduce((sum,row)=>sum+row.height,0)};
@@ -318,13 +320,26 @@ function removeOverprintedLines(page,viewStart){
   page.items.length=viewStart;
   for(const item of items)page.items.push(...(visible.get(item)??[item]));
 }
+function narrowEnd(side,box){
+  // Below two rows of printed type there is no channel for annotations
+  // between the two physical edges of the panel.
+  return !face(side)&&Math.min(box.right-box.left,box.bottom-box.top)<13;
+}
 function dimensionSegment(book,pen,record,view,chain,a,b,value,rail,lane,font,from,to,targets,kind){
-  const p=view.projection,horizontal=rail==='top'||rail==='bottom',offset=10+lane*(view.dimensionLaneStep??(font*1.8+1)),base=rail==='top'?p.top-offset:rail==='bottom'?p.bottom+offset:rail==='left'?p.left-offset:p.right+offset;
+  const start=book.current.items.length;
+  const p=view.projection,thin=narrowEnd(view.side,p),horizontal=rail==='top'||rail==='bottom',offset=(thin?16:10)+lane*(view.dimensionLaneStep??(font*1.8+1)),base=rail==='top'?p.top-offset:rail==='bottom'?p.bottom+offset:rail==='left'?p.left-offset:p.right+offset;
   const aa=horizontal?[a[0],base]:[base,a[1]],bb=horizontal?[b[0],base]:[base,b[1]];
   pen(aa,bb,INK,.22);
-  for(const [src,dst]of[[a,aa],[b,bb]]){pen(src,dst,FINE,.18);pen([dst[0]-1.6,dst[1]+1.6],[dst[0]+1.6,dst[1]-1.6],INK,.25);}
+  for(const [src,dst]of[[a,aa],[b,bb]]){
+    // On a thin end a solid witness from a bore to the far edge can hide
+    // an entire row of centres. Keep the projected coordinate on the rail.
+    let start=src;
+    if(thin)start=horizontal?[src[0],rail==='top'?p.top-1:p.bottom+1]:[rail==='left'?p.left-1:p.right+1,src[1]];
+    pen(start,dst,FINE,.18);pen([dst[0]-1.6,dst[1]+1.6],[dst[0]+1.6,dst[1]-1.6],INK,.25);
+  }
   const text=mm(value),extent=partTextWidth(text,font),short=Math.hypot(aa[0]-bb[0],aa[1]-bb[1])<extent+2,stagger=short?(Math.round(to*100)%2?font*.9:-font*.15):0;
   const initial=horizontal?{x:(aa[0]+bb[0])/2-extent/2,y:base-2-stagger}:{x:base-2-stagger,y:(aa[1]+bb[1])/2+extent/2},angle=horizontal?0:90,oldBoxes=book.current.items.filter(i=>i.kind==='text').map(i=>partTextBox(i,.2));let placed=initial;
+  if(thin)oldBoxes.push(p);
   const candidates=[];
   for(const normal of [0,-font*.75,font*.75,-font*1.5,font*1.5])for(const parallel of [0,-font*1.5,font*1.5,-font*3,font*3]){const candidate={text,size:font,angle,x:initial.x+(horizontal?parallel:normal),y:initial.y+(horizontal?normal:parallel)};if(!oldBoxes.some(box=>boxesOverlap(box,partTextBox(candidate,.2)))){placed=candidate;candidates.push(candidate);break;}if(candidates.length)break;}
   const dimensionIndex=book.current.machiningDimensions?.length??0;
@@ -332,6 +347,7 @@ function dimensionSegment(book,pen,record,view,chain,a,b,value,rail,lane,font,fr
   const item=label(book,text,placed.x,placed.y,font,{angle,kind:'dimension'});
   item.dimensionIndex=dimensionIndex;
   item.dimensionSegment=[aa,bb];
+  tagPartDimension(book,start,view.side,[record.number,view.side,chain.key,from,to,dimensionIndex]);
   (book.current.machiningDimensions??=[]).push({partNumber:record.number,side:view.side,key:JSON.stringify([chain.key,from,to]),chainId:chain.key,axis:chain.axis===0?'x':'y',distance:value,chainFrom:from,chainTo:to,fromEdge:kind==='edge-to-center',kind,targets:targets.map(t=>({number:t.number,point:t.point})),box:partTextBox(item),manual:true,production:true});
 }
 function drawChains(book,pen,record,view,font){
@@ -392,7 +408,7 @@ function rotateGraphDrawing(page,start,rect){
   for(const chain of page.productionChains||[])chain.rail=rails[chain.rail];
   if(page.productionGraph)page.productionGraph.bounds=boxTransform(page.productionGraph.bounds);
 }
-function enlargeDimensionLabels(texts,dimensions,lines,rect,sizes=()=>[10,9,8,7,6,5],enlarged=new Set()){
+function enlargeDimensionLabels(texts,dimensions,lines,rect,protectedEnds,sizes=()=>[10,9,8,7,6,5],enlarged=new Set()){
   const padding=.45,boxes=new Map(texts.map(item=>[item,partTextBox(item,padding)]));
   const inside=box=>box.left>=rect.x&&box.right<=rect.x+rect.w&&box.top>=rect.y&&box.bottom<=rect.y+rect.h;
   const segments=lines.map(item=>({line:[[item.x1,item.y1],[item.x2,item.y2]],owner:item.dimensionLeader}));
@@ -412,7 +428,7 @@ function enlargeDimensionLabels(texts,dimensions,lines,rect,sizes=()=>[10,9,8,7,
         const baseline=side<0?rail-gap-size*.28:rail+gap+size*.93;
         const candidate={...item,size,x:vertical?baseline:center-half,y:vertical?center+half:baseline};
         const box=partTextBox(candidate,padding);
-        if(!inside(box)||others.some(other=>boxesOverlap(other,box))||obstacles.some(({line})=>segmentHitsBox(line,box)))continue;
+        if(!inside(box)||protectedEnds.some(end=>boxesOverlap(end,box))||others.some(other=>boxesOverlap(other,box))||obstacles.some(({line})=>segmentHitsBox(line,box)))continue;
         Object.assign(item,candidate);
         boxes.set(item,box);
         enlarged.add(item.dimensionIndex);
@@ -444,13 +460,13 @@ function bridgeDimensionRails(points,rails,anchor){
   if(length-start>1)parts.push([at(start),points[1]]);
   return parts.reduce((sum,[a,b])=>sum+Math.hypot(a[0]-b[0],a[1]-b[1]),0)>length/2?parts:null;
 }
-function callOutCrowdedDimensions(texts,dimensions,lines,rect,scale,enlarged){
+function callOutCrowdedDimensions(texts,dimensions,lines,rect,scale,enlarged,protectedEnds){
   const boxes=new Map(texts.map(item=>[item,partTextBox(item,.45)])),leaders=[];
   const segments=lines.map(item=>({points:[[item.x1,item.y1],[item.x2,item.y2]],owner:item.dimensionLeader,rail:item.annotationKind==='dimension-line'}));
   const gaps=[4,7,11,17,25,36,50,68],shifts=[0,6,-6,12,-12,20,-20,30,-30,44,-44,60,-60];
   const ordered=dimensions.slice().sort((a,b)=>a.size-b.size);
   for(const item of ordered){
-    if(item.size>=8*scale)continue;
+    if(item.size>=8*scale&&!protectedEnds.some(end=>boxesOverlap(end,boxes.get(item))))continue;
     const [a,b]=item.dimensionSegment,from=a.map((coord,i)=>(coord+b[i])/2);
     const axis=Math.abs(a[0]-b[0])>=Math.abs(a[1]-b[1])?0:1,cross=1-axis,rail=from[cross];
     const reach=74+partTextWidth(item.text,9*scale);
@@ -459,7 +475,7 @@ function callOutCrowdedDimensions(texts,dimensions,lines,rect,scale,enlarged){
     const obstacles=segments.filter(({points,owner})=>owner!==item.dimensionIndex&&!enlarged.has(owner)&&segmentHitsBox(points,vicinity));
     const rails=obstacles.filter(segment=>segment.rail).map(({points})=>points);
     const strokes=obstacles.filter(segment=>!segment.rail).map(({points})=>points);
-    const clear=box=>!others.some(other=>boxesOverlap(box,other))&&!obstacles.some(({points})=>segmentHitsBox(points,box));
+    const clear=box=>!protectedEnds.some(end=>boxesOverlap(box,end))&&!others.some(other=>boxesOverlap(box,other))&&!obstacles.some(({points})=>segmentHitsBox(points,box));
     const current=boxes.get(item),alreadyClear=clear(current);
     const anchors=[.5,.35,.65,.2,.8].map(fraction=>a.map((value,i)=>value+(b[i]-value)*fraction))
       .filter(anchor=>!others.some(({left,right,top,bottom})=>anchor[0]>=left&&anchor[0]<=right&&anchor[1]>=top&&anchor[1]<=bottom));
@@ -485,7 +501,7 @@ function callOutCrowdedDimensions(texts,dimensions,lines,rect,scale,enlarged){
           const elbow=anchor.slice();elbow[cross]=end[cross];
           const routes=[[[anchor,end]],[[anchor,elbow],[elbow,end]].filter(([first,last])=>Math.hypot(first[0]-last[0],first[1]-last[1])>.1)];
           for(const parts of routes){
-            if(parts.some(points=>others.some(other=>segmentHitsBox(points,other))||strokes.some(line=>leaderSegmentsCross(points,line,anchor))))continue;
+            if(parts.some(points=>protectedEnds.some(end=>segmentHitsBox(points,end))||others.some(other=>segmentHitsBox(points,other))||strokes.some(line=>leaderSegmentsCross(points,line,anchor))))continue;
             const bridged=parts.map(points=>bridgeDimensionRails(points,rails,anchor));
             if(bridged.some(part=>!part))continue;
             Object.assign(item,candidate);boxes.set(item,box);
@@ -521,7 +537,7 @@ function enlargeOperationLabels(texts,lines,rect,scale){
   }
 }
 
-function placeReadableHoleLabels(book,texts,lines,rect,scale,indexLeaders){
+function placeReadableHoleLabels(book,texts,lines,rect,scale,indexLeaders,protectedEnds){
   const holes=texts.filter(item=>item.annotationKind==='hole-index');
   const removed=new Set(),added=[];
   if(!holes.length)return {removed,added};
@@ -546,7 +562,7 @@ function placeReadableHoleLabels(book,texts,lines,rect,scale,indexLeaders){
         const candidate={...item,size,x:x+horizontal*(radius+gap+width/2)-width/2,y:y+vertical*(radius+gap+size*.605)+size*.325};
         const box=partTextBox(candidate,.45);
         if(box.left<rect.x||box.right>rect.x+rect.w||box.top<rect.y||box.bottom>rect.y+rect.h||
-          otherBoxes.some(other=>boxesOverlap(box,other))||obstacles.some(({points})=>segmentHitsBox(points,box)))continue;
+          protectedEnds.some(end=>boxesOverlap(box,end))||otherBoxes.some(other=>boxesOverlap(box,other))||obstacles.some(({points})=>segmentHitsBox(points,box)))continue;
         const end=[Math.max(box.left,Math.min(x,box.right)),Math.max(box.top,Math.min(y,box.bottom))];
         const dx=end[0]-x,dy=end[1]-y,distance=Math.hypot(dx,dy);
         let replacement=null;
@@ -574,16 +590,17 @@ function liftDimensionLabels(book,start,rect,fontScale,indexLeaders){
   for(const item of texts){const b=partTextBox(item,.3),dx=b.left<area.x?area.x-b.left:b.right>area.x+area.width?area.x+area.width-b.right:0,dy=b.top<area.y?area.y-b.top:b.bottom>area.bottom?area.bottom-b.bottom:0;item.x+=dx;item.y+=dy;}
   const labels=texts.filter(item=>item.annotationKind==='dimension');
   const lines=tail.filter(item=>item.kind==='line');
-  const enlarged=enlargeDimensionLabels(texts,labels,lines,rect);
+  const protectedEnds=(page.partViews||[]).filter(view=>narrowEnd(view.side,view.box)).map(view=>view.box);
+  const enlarged=enlargeDimensionLabels(texts,labels,lines,rect,protectedEnds);
   const visibleLines=lines.filter(item=>!enlarged.has(item.dimensionLeader));
-  const holeLeaders=placeReadableHoleLabels(book,texts,visibleLines,rect,fontScale,indexLeaders);
+  const holeLeaders=placeReadableHoleLabels(book,texts,visibleLines,rect,fontScale,indexLeaders,protectedEnds);
   if(fontScale>1){
     // Preserve the standard layout when adjacent dimensions are too dense to enlarge.
     const drawingLines=[...visibleLines.filter(item=>!holeLeaders.removed.has(item)),...holeLeaders.added];
-    enlargeDimensionLabels(texts,labels,drawingLines,rect,item=>[item.size*fontScale,item.size*(1+(fontScale-1)/2)],enlarged);
+    enlargeDimensionLabels(texts,labels,drawingLines,rect,protectedEnds,item=>[item.size*fontScale,item.size*(1+(fontScale-1)/2)],enlarged);
     enlargeOperationLabels(texts,drawingLines.filter(item=>!enlarged.has(item.dimensionLeader)),rect,fontScale);
   }
-  const dimensionCallouts=callOutCrowdedDimensions(texts,labels,[...lines.filter(item=>!holeLeaders.removed.has(item)),...holeLeaders.added],rect,fontScale,enlarged);
+  const dimensionCallouts=callOutCrowdedDimensions(texts,labels,[...lines.filter(item=>!holeLeaders.removed.has(item)),...holeLeaders.added],rect,fontScale,enlarged,protectedEnds);
   page.items.splice(start);
   page.items.push(...tail.filter(item=>!labels.includes(item)&&!enlarged.has(item.dimensionLeader)&&!holeLeaders.removed.has(item)),...holeLeaders.added);
   for(const {points:[a,b],index} of dimensionCallouts){
@@ -594,33 +611,33 @@ function liftDimensionLabels(book,start,rect,fontScale,indexLeaders){
   for(const [i,item]of labels.entries())if(dimensions?.[i])dimensions[i].box=partTextBox(item);
   for(const item of labels){const box=partTextBox(item,.4);book.rect(box.left,box.top,box.right-box.left,box.bottom-box.top,'#ffffff','#ffffff');book.current.items.at(-1).annotationKind='dimension-clearance';book.current.items.push(item);}
 }
-function separateGraphAnnotations(book,start,rotated=false){
+function separateGraphAnnotations(book,start){
   const leaders=new Map();
-  const page=book.current,area=page.content,texts=page.items.slice(start).filter(item=>item.kind==='text'),movable=texts.filter(item=>['view-label','band-index','operation-label','hole-index'].includes(item.annotationKind)&&(!rotated||item.annotationKind!=='view-label'));
+  const page=book.current,area=page.content,texts=page.items.slice(start).filter(item=>item.kind==='text'),movable=texts.filter(item=>['band-index','operation-label','hole-index'].includes(item.annotationKind));
   for(const item of movable){const others=texts.filter(other=>other!==item),initial={x:item.x,y:item.y},b=partTextBox(item,.2);if(!others.some(other=>boxesOverlap(b,partTextBox(other,.2))))continue;
     let placed=false;
     for(const radius of [3,6,10,15,22,30]){for(const [dx,dy]of[[radius,0],[-radius,0],[0,-radius],[0,radius],[radius,-radius],[-radius,radius],[radius,radius],[-radius,-radius]]){const candidate={...item,x:initial.x+dx,y:initial.y+dy},box=partTextBox(candidate,.2);if(box.left<area.x||box.right>area.x+area.width||box.top<area.y||box.bottom>area.bottom||others.some(other=>boxesOverlap(box,partTextBox(other,.2))))continue;item.x=candidate.x;item.y=candidate.y;placed=true;break;}if(placed)break;}
-    if(placed&&item.annotationKind!=='view-label'){
+    if(placed){
       book.line(initial.x,initial.y,item.x,item.y,FINE,.15);
       const leader=book.current.items.at(-1);leader.annotationKind='index-leader';leaders.set(item,leader);
     }
   }
   return leaders;
 }
-function placeRotatedViewLabels(page,start,rect){
+function placeViewLabels(page,start,rect,views){
   const items=page.items.slice(start),texts=items.filter(item=>item.kind==='text');
   const segments=items.filter(item=>item.kind==='line').map(item=>[[item.x1,item.y1],[item.x2,item.y2]]);
   for(const item of texts.filter(text=>text.annotationKind==='view-label')){
-    const view=page.partViews.find(view=>view.side===item.projectionSide);
+    const view=views.find(view=>view.side===item.projectionSide);
     if(!view)continue;
     const {left,right,top,bottom}=view.box,width=partTextWidth(item.text,item.size);
     const first=Math.min(left+4,rect.x+rect.w-width-2),last=Math.max(first,right-width-4),run=last-first;
-    const columns=unique([first,first+Math.min(12,run),first+Math.min(24,run),first+run*.25,first+run*.5,first+run*.75,last]);
+    const columns=unique([first,first+Math.min(12,run),first+Math.min(24,run),first+run*.25,first+run*.5,first+run*.75,last,(left+right-width)/2,right-width,left-width-3,right+3]);
     const others=texts.filter(other=>other!==item).map(other=>partTextBox(other,.4));
-    fit:for(const gap of [4,7,12,18,25,32])for(const y of [top-gap,bottom+item.size+gap])for(const x of columns){
+    fit:for(const gap of [4,7,12,18,25,32,42,56,72])for(const y of [top-gap,bottom+item.size+gap])for(const x of columns){
       const box=partTextBox({...item,x,y},.65);
       if(box.left<rect.x||box.right>rect.x+rect.w||box.top<rect.y||box.bottom>rect.y+rect.h||
-        others.some(other=>boxesOverlap(box,other))||segments.some(segment=>segmentHitsBox(segment,box)))continue;
+        views.some(other=>boxesOverlap(box,other.box))||others.some(other=>boxesOverlap(box,other))||segments.some(segment=>segmentHitsBox(segment,box)))continue;
       item.x=x;item.y=y;
       break fit;
     }
@@ -639,20 +656,20 @@ function partSheetHeading(book,record,page){
   if(groupTitle){
     const lines=wrap(groupTitle,area.width,9);
     for(const text of lines.slice(0,2)){label(book,text,area.x,y,9,{bold:true,kind:'part-sheet-title'});y+=11;}
-    if(lines.length>2){label(book,'Все позиции — в таблице состава детали.',area.x,y,7,{kind:'part-sheet-title'});y+=9;}
+    if(lines.length>2){label(book,documentLabel('Все позиции — в таблице состава детали.'),area.x,y,7,{kind:'part-sheet-title'});y+=9;}
   }
-  const names=wrap(`${record.number} · ${record.name} · ${record.quantity||1} шт.`,area.width,9);
+  const names=wrap(documentMessage`${record.number} · ${record.name} · ${record.quantity||1} шт.`,area.width,9);
   for(const text of names.slice(0,2)){label(book,text,area.x,y,9,{bold:!groupTitle,kind:'part-sheet-title'});y+=11;}
-  if(names.length>2){label(book,'Полное наименование — в таблице обработок.',area.x,y,7,{kind:'part-sheet-title'});y+=9;}
+  if(names.length>2){label(book,documentLabel('Полное наименование — в таблице обработок.'),area.x,y,7,{kind:'part-sheet-title'});y+=9;}
   const lines=partModuleLines({...record,quantity:1}).flatMap(text=>wrap(text,area.width,7));
   for(const text of lines.slice(0,2)){label(book,text,area.x,y,7,{kind:'part-module-name'});y+=9;}
-  if(lines.length>2){label(book,'Все модули и позиции — в таблице состава детали.',area.x,y,7,{kind:'part-module-name'});y+=9;}
+  if(lines.length>2){label(book,documentLabel('Все модули и позиции — в таблице состава детали.'),area.x,y,7,{kind:'part-module-name'});y+=9;}
   page.primaryModule=record.primaryModule;page.moduleMemberships=record.moduleMemberships;
   area.y=y+4;area.height=area.bottom-area.y;book.area='content';
 }
 function paginateOperationTable(book,record,plan){
   const header=plan.rows.find(row=>row.kind==='header'),pending=plan.rows.filter(row=>row!==header).slice();
-  while(pending.length){const page=continuationPage(book,record,'таблица обработок · продолжение','part-compact-table'),area=page.content,rows=[header],limit=area.height;let used=header.height;
+  while(pending.length){const page=continuationPage(book,record,documentLabel('таблица обработок · продолжение'),'part-compact-table'),area=page.content,rows=[header],limit=area.height;let used=header.height;
     while(pending.length){let row=pending[0];if(used+row.height<=limit){rows.push(pending.shift());used+=row.height;continue;}
       if(rows.length>1)break;
       const count=Math.max(1,Math.floor((limit-used-2)/plan.leading));
@@ -669,8 +686,8 @@ function renderGraph(book,record,graph,rect,font,turned,options={}){
   // View names describe the final sheet direction, while all coordinate data
   // keeps the exact source-to-page affine mapping.
   for(const item of page.items.slice(start).filter(item=>item.annotationKind==='view-label')){const view=page.partViews.find(view=>view.side===item.projectionSide);if(view){item.angle=0;item.x=view.box.left;item.y=view.box.top-4;}}
-  const indexLeaders=separateGraphAnnotations(book,start,turned);
-  if(turned)placeRotatedViewLabels(page,start,rect);
+  const indexLeaders=separateGraphAnnotations(book,start);
+  placeViewLabels(page,start,rect,page.partViews);
   liftDimensionLabels(book,start,rect,options.fontScale,indexLeaders);
 }
 function graphLayout(record,classes,rect,font,settings){
@@ -691,7 +708,7 @@ function compactGraphFallback(record,classes,rect,font,settings){
   return readableGraph(layout.graph,record)?layout:null;
 }
 function noteCompactGraph(book,rect){
-  label(book,'Привязки сверлений вынесены в таблицу.',rect.x+2,rect.y+2,6.5,{kind:'compact-coordinate-note'});
+  label(book,documentLabel('Привязки сверлений вынесены в таблицу.'),rect.x+2,rect.y+2,6.5,{kind:'compact-coordinate-note'});
 }
 function exceptionalPanelPages(book,record,classes,table,settings){
   let page=book.current,area=page.content,rect={x:area.x+2,y:area.y+8,w:area.width-4,h:area.height-16};
@@ -708,10 +725,10 @@ function exceptionalPanelPages(book,record,classes,table,settings){
       const rotate=preferRotatedGraph(normal,turned,record),graph=rotate?turned:normal;
       if(!readableGraph(graph,record)){
         const numbers=selectedNumbers?[...selectedNumbers]:unique(operationTargets(record,side,classes).map(target=>target.number));
-        if(numbers.length<=1)throw Error(`${record.number}: вид ${sideText(side)} не помещается в читаемом масштабе.`);
+        if(numbers.length<=1)throw Error(documentMessage`${record.number}: вид ${sideText(side)} не помещается в читаемом масштабе.`);
         const middle=Math.ceil(numbers.length/2);drawSide(side,new Set(numbers.slice(0,middle)));drawSide(side,new Set(numbers.slice(middle)));return;
       }
-      if(!first){page=continuationPage(book,record,`${face(side)?'пласть':'торец'} ${sideText(side)} · привязки обработок`,'part-native-views');area=page.content;}first=false;
+      if(!first){page=continuationPage(book,record,documentMessage`${face(side)?documentLabel('пласть'):documentLabel('торец')} ${sideText(side)} · привязки обработок`,'part-native-views');area=page.content;}first=false;
       renderGraph(book,record,graph,currentRect,font,rotate,{selectedNumbers,fontScale:settings.fontScale});
       page.productionGraph.separateView=true;
     };
@@ -737,7 +754,7 @@ function drawPanelView(book,record,view,font,{selectedNumbers,showIndices=true}=
       label(book,'А',x+(dx*inset-dy*8)/length,y+(dy*inset+dx*8)/length,7,{kind:'section-mark',side});
     }
   }
-  label(book,face(side)?'Пласть '+side:'Торец '+sideText(side),p.left,p.top-4,font,{kind:'view-label',side});
+  label(book,face(side)?documentLabel('Пласть ')+side:documentLabel('Торец ')+sideText(side),p.left,p.top-4,font,{kind:'view-label',side});
   const occupied=[];
   for(const h of record.holes||[]){
     if(h.kind!=='hole'||selectedNumbers&&!selectedNumbers.has(holeNumber(h))||!h.knownSide||!h.axial||!holeInView(h,side)||h.side!==side&&!point(h.exit,3))continue;
@@ -775,22 +792,22 @@ function drawPanelView(book,record,view,font,{selectedNumbers,showIndices=true}=
 }
 function lengthHeading(book,page,dimensions){
   const axis=longitudinalAxis(dimensions);
-  const datum=page.productionRecord.kind==='frame'?'на эскизе':'пласти A';
+  const datum=page.productionRecord.kind==='frame'?documentLabel('на эскизе'):documentLabel('пласти A');
   const area=page.content;
   book.area='header';
-  const note=axis===null?'Длина детали не прочитана. Продольная привязка не определена.':`На чертеже — привязки вдоль длины (${axisName(axis)}).${page.includeHoleTable===false?'':` В таблице — X и Y от 0 ${datum}.`} Все размеры в мм.`;
+  const note=axis===null?documentLabel('Длина детали не прочитана. Продольная привязка не определена.'):documentMessage`На чертеже — привязки вдоль длины (${axisName(axis)}).${page.includeHoleTable===false?'':documentMessage` В таблице — X и Y от 0 ${datum}.`} Все размеры в мм.`;
   label(book,note,area.x,area.y+7,7,{kind:'longitudinal-heading'});
   book.area='content';
   page.longitudinalAxis=axis===null?'unknown':axisName(axis).toLowerCase();
   area.y+=13;area.height=area.bottom-area.y;
 }
-function xyOffsets(x,y){return `X от 0 ${mm(x)} / Y от 0 ${mm(y)}`;}
+function xyOffsets(x,y){return documentMessage`X от 0 ${mm(x)} / Y от 0 ${mm(y)}`;}
 function unreadLengthNote(operation,dimensions){
   const source=operation.source,[x,y]=source.entry||[];
   const size=Number.isFinite(source.diameter)?'Ø'+mm(source.diameter):'';
-  const depth=source.through?'сквозное':Number.isFinite(source.depth)?'гл. '+mm(source.depth):'';
-  const position=longitudinalAxis(dimensions)!==null&&(Number.isFinite(x)||Number.isFinite(y))?xyOffsets(x,y):'привязка не прочитана';
-  return [operation.number,'Ст. '+sideText(source.side),size,depth,position].filter(Boolean).join(' · ');
+  const depth=source.through?documentLabel('сквозное'):Number.isFinite(source.depth)?documentLabel('гл. ')+mm(source.depth):'';
+  const position=longitudinalAxis(dimensions)!==null&&(Number.isFinite(x)||Number.isFinite(y))?xyOffsets(x,y):documentLabel('привязка не прочитана');
+  return [operation.number,documentLabel('Ст. ')+sideText(source.side),size,depth,position].filter(Boolean).join(' · ');
 }
 function panelPage(book,record,{plainFacadeNote,settings}){
   const lengthOnly=settings.axes==='length';
@@ -804,9 +821,9 @@ function panelPage(book,record,{plainFacadeNote,settings}){
   page.compactHoleGroups=classes.map(group=>({partNumber:record.number,side:group.side,diameter:group.diameter,depth:group.depth,through:group.through,numbers:group.holes.flatMap(holeAliases),coordinates:group.holes.map(h=>({number:holeNumber(h),numbers:holeAliases(h),entry:h.entry.slice(),point:projectPoint(h.entry,h.side,d.dimensions)}))}));
   if(!record.usable){
     page.productionUnreadOperations=(d.holes||[]).map((source,index)=>({kind:'unread',number:source.label||'О'+(index+1),source}));
-    label(book,'Геометрия детали не прочитана.',area.x,area.y+15,8);let y=area.y+30;
-    const notes=[...(record.warnings||[]),...(record.rows||[]).map(row=>row.join(' · ')),...page.productionUnreadOperations.map(op=>lengthOnly?unreadLengthNote(op,d.dimensions):`${op.number}: исходная запись сверления ${JSON.stringify(op.source)}`)];
-    for(const note of notes)for(const text of wrap(note,area.width,6)){if(y+8>book.current.content.bottom){continuationPage(book,record,'непрочитанные данные · продолжение','part-compact-table');y=book.current.content.y+10;}label(book,text,book.current.content.x,y,6);y+=8.5;}return;
+    label(book,documentLabel('Геометрия детали не прочитана.'),area.x,area.y+15,8);let y=area.y+30;
+    const notes=[...(record.warnings||[]),...(record.rows||[]).map(row=>row.join(' · ')),...page.productionUnreadOperations.map(op=>lengthOnly?unreadLengthNote(op,d.dimensions):documentMessage`${op.number}: исходная запись сверления ${JSON.stringify(op.source)}`)];
+    for(const note of notes)for(const text of wrap(note,area.width,6)){if(y+8>book.current.content.bottom){continuationPage(book,record,documentLabel('непрочитанные данные · продолжение'),'part-compact-table');y=book.current.content.y+10;}label(book,text,book.current.content.x,y,6);y+=8.5;}return;
   }
   const font=(record.holes?.length||0)>24?4.32:(record.holes?.length||0)>12?5.64:7.44;
   const findLayout=fallback=>{
@@ -825,7 +842,7 @@ function panelPage(book,record,{plainFacadeNote,settings}){
   if(!layout){
     exceptionalPanelPages(book,record,classes,tablePlan(record,classes,area.width,4.92,settings),settings);
     if(d.pocketSection){
-      const a=continuationPage(book,record,'Разрез А–А').content;
+      const a=continuationPage(book,record,documentLabel('Разрез А–А')).content;
       drawPocketSection(book,d.pocketSection,{x:a.x,y:a.y+10,w:a.width,h:Math.min(180,a.height-20)},mm);
     }
     return;
@@ -834,7 +851,7 @@ function panelPage(book,record,{plainFacadeNote,settings}){
   if(layout.fallback)noteCompactGraph(book,layout.rect);
   if(d.pocketSection)drawPocketSection(book,d.pocketSection,{x:layout.rect.x,y:area.bottom-99,w:layout.rect.w,h:91},mm);
   drawTable(book,record,layout.table,area.x+area.width-layout.table.width,area.y+Math.max(0,(area.height-layout.table.height)/2));
-  if(plainFacadeNote&&!page.productionOperations.some(op=>['hole','grooves','cutouts','clipPlanes'].includes(op.kind))){label(book,'Присадка не задана в исходной модели',area.x+3,area.bottom-3,7,{kind:'plain-facade-note'});book.current.items.at(-1).partNumber=record.number;}
+  if(plainFacadeNote&&!page.productionOperations.some(op=>['hole','grooves','cutouts','clipPlanes'].includes(op.kind))){label(book,documentLabel('Присадка не задана в исходной модели'),area.x+3,area.bottom-3,7,{kind:'plain-facade-note'});book.current.items.at(-1).partNumber=record.number;}
 }
 function framePage(book,record,settings){
   const lengthOnly=settings.axes==='length';
@@ -847,21 +864,21 @@ function framePage(book,record,settings){
   for(const outline of f.outlines||[])stroke(book,(outline.points||[]).map(p.project),{closed:outline.closed,width:.6});
   page.productionOperations=(f.holes||[]).map(hole=>({kind:'hole',number:hole.number,numbers:[hole.number],side:hole.side||hole.face,diameter:hole.diameter,depth:hole.depth,through:hole.through,source:hole}));
   const targets=[];
-  for(const hinge of f.hingeCenters||[]){const center=p.project([hinge.x,hinge.y]);ring(book,center,3);cross(book,center,5);label(book,hinge.number,center[0]+5,center[1]-5,font,{kind:'hinge-center',number:hinge.number});targets.push({number:hinge.number,point:[hinge.x,hinge.y],group:'hinge-center',description:'Центры петель'});(page.hingeCenters??=[]).push({...hinge,center,sourcePoint:[hinge.x,hinge.y]});}
+  for(const hinge of f.hingeCenters||[]){const center=p.project([hinge.x,hinge.y]);ring(book,center,3);cross(book,center,5);label(book,hinge.number,center[0]+5,center[1]-5,font,{kind:'hinge-center',number:hinge.number});targets.push({number:hinge.number,point:[hinge.x,hinge.y],group:'hinge-center',description:documentLabel('Центры петель')});(page.hingeCenters??=[]).push({...hinge,center,sourcePoint:[hinge.x,hinge.y]});}
   for(const hole of f.holes||[]){if(hole.face!=='Видимая'||!point([hole.x,hole.y])||!(hole.diameter>0))continue;const center=p.project([hole.x,hole.y]);ring(book,center,hole.diameter*scale/2,{kind:'bore',number:hole.number,side:f.side});(page.machiningProjections??=[]).push({number:hole.number,kind:'circle',side:f.side,hidden:false,sourcePoint:[hole.x,hole.y],center,partNumber:record.number});}
   const view={side:f.side||'A',projection:p,targets,chains:viewChains(targets,[w,h],machiningAxes(f.side||'A',[w,h],settings.axes),p,settings)};drawViewDimensions(book,record,view,font,start);
   liftDimensionLabels(book,start,{x:area.x,y:area.y,w:area.width-tableWidth-8,h:area.height},settings.fontScale);
-  page.partViews=[{partNumber:record.number,frame:true,side:f.side,exterior:true,sourceSize:[w,h],displaySize:[w,h],rotation:0,scale,sourceToPage:p.sourceToPage,box:{left:p.left,right:p.right,top:p.top,bottom:p.bottom},manualTargets:targets}];
+  page.partViews=[{partNumber:record.number,frame:true,side:f.side,exterior:true,sourceSize:[w,h],displaySize:[w,h],rotation:0,scale,sourceToPage:p.sourceToPage,box:{left:p.left,right:p.right,top:p.top,bottom:p.bottom},manualTargets:targets,snapSourcePaths:(f.outlines||[]).map(o=>({points:o.points??[],closed:o.closed}))}];
   const coordinates=hole=>lengthOnly?xyOffsets(hole.x,hole.y):`XY ${mm(hole.x)}; ${mm(hole.y)}`;
-  const notes=[...f.hingeCenters||[]].map(h=>`${h.number}: центр петли${settings.holeTable?' '+coordinates(h):''}; отверстия ${(h.holeNumbers||[]).join(', ')}`);
-  for(const h of f.holes||[])notes.push(`${h.number}: Ø${mm(h.diameter)} ${h.through?'скв.':'гл. '+mm(h.depth)}; ${h.face}; ${settings.holeTable?coordinates(h)+'; ':''}${clean(h.sourceName||h.name)}`);
+  const notes=[...f.hingeCenters||[]].map(h=>documentMessage`${h.number}: центр петли${settings.holeTable?' '+coordinates(h):''}; отверстия ${(h.holeNumbers||[]).join(', ')}`);
+  for(const h of f.holes||[])notes.push(`${h.number}: Ø${mm(h.diameter)} ${h.through?documentLabel('скв.'):documentLabel('гл. ')+mm(h.depth)}; ${h.face}; ${settings.holeTable?coordinates(h)+'; ':''}${clean(h.sourceName||h.name)}`);
   notes.push(...partModuleLines({...record,quantity:1}),...(record.warnings||[]));let y=area.y;
-  if((record.quantity||1)===1&&record.name.length>100)notes.push(`Наименование: ${record.name}`);
+  if((record.quantity||1)===1&&record.name.length>100)notes.push(documentMessage`Наименование: ${record.name}`);
   if(f.parts?.length){
-    notes.push('Состав одного фасада (позиции БАЗИС):');
+    notes.push(documentLabel('Состав одного фасада (позиции БАЗИС):'));
     const components=new Map();
     for(const part of f.parts){
-      const caption=`Поз. ${part.displayNumber||part.number} · ${clean(part.name)}`;
+      const caption=documentMessage`Поз. ${part.displayNumber||part.number} · ${clean(part.name)}`;
       if(!components.has(caption))components.set(caption,new Map());
       const variants=components.get(caption);
       // Older component lists contain only BOM dimensions, with no geometry record.
@@ -874,11 +891,11 @@ function framePage(book,record,settings){
     }
     for(const [caption,variants] of components)for(const parts of variants.values()){
       const refs=variants.size>1?parts.map(part=>part.sourceId!=null?`№${part.sourceId}`:part.inventoryKey).filter(Boolean):[];
-      notes.push([caption,`${parts.length} шт.`,refs.join(', ')].filter(Boolean).join(' · '));
+      notes.push([caption,documentMessage`${parts.length} шт.`,refs.join(', ')].filter(Boolean).join(' · '));
     }
   }
   if((record.instances?.length||0)>1)for(const instance of record.instances)notes.push(`${partDrawingInstancePosition(instance)}: ${clean(instance.name)} · ${[instance.moduleNumber,instance.moduleName].filter(Boolean).join(' ')}`);
-  for(const note of notes)for(const line of wrap(note,tableWidth,font)){if(y+font*1.5>book.current.content.bottom){continuationPage(book,record,'рамка: обработки · продолжение','part-compact-table');y=book.current.content.y;}label(book,line,book.current.content.x+book.current.content.width-tableWidth,y+font,font,{kind:'production-operation-table'});y+=font*1.5;}
+  for(const note of notes)for(const line of wrap(note,tableWidth,font)){if(y+font*1.5>book.current.content.bottom){continuationPage(book,record,documentLabel('рамка: обработки · продолжение'),'part-compact-table');y=book.current.content.y;}label(book,line,book.current.content.x+book.current.content.width-tableWidth,y+font,font,{kind:'production-operation-table'});y+=font*1.5;}
 }
 
 function compactPairCandidate(record){
@@ -896,12 +913,12 @@ function compactPanelPair(book,records,settings){
   const [first,second]=records;
   if(first.primaryModule.number!==second.primaryModule.number)return null;
   const previous=book.current;
-  const page=book.page('Детали · компактная компоновка','part-drawing',{width:842,height:595,moduleNumber:first.primaryModule.number});
+  const page=book.page(documentLabel('Детали · компактная компоновка'),'part-drawing',{width:842,height:595,moduleNumber:first.primaryModule.number});
   const area=page.content,width=(area.width-18)/2,font=7.44;
   const cards=records.map((record,index)=>{
     const x=area.x+index*(width+18),y=area.y;
-    const heading=[`${record.number} · ${record.name} · ${record.quantity} шт.`,record.material,
-      `Толщина ${mm(record.drawing.dimensions[2])} мм`,...drawingNotes(record,false)].flatMap(value=>wrap(value,width-12,8));
+    const heading=[documentMessage`${record.number} · ${record.name} · ${record.quantity} шт.`,record.material,
+      documentMessage`Толщина ${mm(record.drawing.dimensions[2])} мм`,...drawingNotes(record,false)].flatMap(value=>wrap(value,width-12,8));
     const top=y+heading.length*11+19,rect={x:x+6,y:top,w:width-12,h:area.bottom-top-10};
     const graph=singleViewGraph(record,[],rect,font,'A',null,settings);
     return {record,x,y,heading,graph,rect};
@@ -911,7 +928,7 @@ function compactPanelPair(book,records,settings){
     return null;
   }
   Object.assign(page,{productionPartDrawing:true,viewMode:'normal',compactParts:true,partNumbers:records.map(record=>record.number),
-    productionRecord:{name:'Детали '+records.map(record=>record.number).join(', '),material:first.material===second.material?first.material:'Материалы указаны у деталей'},
+    productionRecord:{name:documentLabel('Детали ')+records.map(record=>record.number).join(', '),material:first.material===second.material?first.material:documentLabel('Материалы указаны у деталей')},
     partRecords:records.map(record=>({number:record.number,numbers:record.numbers,quantity:record.quantity,identityComplete:record.identityComplete}))});
   const originalArea=page.content;
   for(const {record,x,y,heading,graph,rect}of cards){
@@ -919,7 +936,9 @@ function compactPanelPair(book,records,settings){
     page.content={x:rect.x,y:rect.y,width:rect.w,bottom:rect.y+rect.h,height:rect.h};
     const start=page.items.length;
     drawPanelView(book,record,graph.views[0],font);
-    separateGraphAnnotations(book,start);liftDimensionLabels(book,start,rect,settings.fontScale);
+    const indexLeaders=separateGraphAnnotations(book,start);
+    placeViewLabels(page,start,rect,[page.partViews.at(-1)]);
+    liftDimensionLabels(book,start,rect,settings.fontScale,indexLeaders);
   }
   page.content=originalArea;
   book.line(area.x+width+9,area.y,area.x+width+9,area.bottom,FINE,.35);
@@ -936,11 +955,11 @@ export async function generateProductionPartDocuments(report,records,{module='al
     record.kind==='panel'&&partDrawing?.showCutoutDimensions===false&&!record.hiddenCutoutDimensions
       ?{...record,hiddenCutoutDimensions:cutoutDimensionMask(record.drawing)}:record);
   for(let index=0;index<ordered.length;index++){
-    if(cancelled())throw new DOMException('Отменено','AbortError');
+    if(cancelled())throw new DOMException(documentLabel('Отменено'),'AbortError');
     const record=ordered[index],next=ordered[index+1];
-    onProgress(`Производственный лист · ${record.number} · ${record.name}`);
+    onProgress(documentMessage`Производственный лист · ${record.number} · ${record.name}`);
     await new Promise(resolve=>setTimeout(resolve,0));
-    if(cancelled())throw new DOMException('Отменено','AbortError');
+    if(cancelled())throw new DOMException(documentLabel('Отменено'),'AbortError');
     if(settings.compact&&!plainFacadeNote&&settings.axes!=='length'&&next){
       const pair=compactPanelPair(book,[record,next],settings);
       if(pair){
@@ -955,5 +974,5 @@ export async function generateProductionPartDocuments(report,records,{module='al
     else panelPage(book,record,{plainFacadeNote,settings});
     for(const page of book.pages.slice(start))appendDocumentModelLocator(book,locator,{page,record});
   }
-  if(cancelled())throw new DOMException('Отменено','AbortError');if(!lengthOnly&&!partDrawing?.onlyMachined)appendGolaPages(book,report,{module});return book.finish({includeContents:false});
+  if(cancelled())throw new DOMException(documentLabel('Отменено'),'AbortError');if(!lengthOnly&&!partDrawing?.onlyMachined)appendGolaPages(book,report,{module});return book.finish({includeContents:false});
 }

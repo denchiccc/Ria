@@ -2,7 +2,7 @@
 #analysis-panel{padding-top:0}
 .model-analysis .analysis-intro,.model-analysis #analysis-status,.model-analysis .analysis-list>p{font-size:13px;line-height:1.6;margin:0 0 12px}
 .model-analysis label:not(.analysis-check){display:block;font-size:12px;line-height:1.5;margin:12px 0 6px}
-.model-analysis input[type=number],.model-analysis select{box-sizing:border-box;width:100%;min-height:44px;border:1px solid var(--analysis-line);background:#fff;border-radius:8px;padding:8px;color:inherit;font:inherit}
+.model-analysis select{box-sizing:border-box;width:100%;min-height:44px;border:1px solid var(--analysis-line);background:#fff;border-radius:8px;padding:8px;color:inherit;font:inherit}
 .analysis-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 .analysis-actions button{flex:1;min-height:44px}
 .analysis-check{display:flex;gap:9px;align-items:center;min-height:44px;font-size:13px;line-height:1.4;cursor:pointer}

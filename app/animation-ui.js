@@ -32,6 +32,12 @@ export class AnimationControls {
     else this.controller.play(this.selected(),target);
     this.render();this.invalidate();
   }
+  toggleEntry(entry){
+    this.beforeChange();
+    const target=this.controller.toggleEntry(entry,{instant:matchMedia('(prefers-reduced-motion: reduce)').matches});
+    this.render();this.invalidate();
+    return target;
+  }
   pause(){this.controller?.pause();this.render();}
   closeAll(){this.controller?.reset();this.render();this.invalidate();}
   update(time){if(this.controller?.update(time)){this.render();this.invalidate();}}

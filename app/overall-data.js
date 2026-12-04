@@ -36,7 +36,7 @@ export function createOverallModel(source,{rooms=new Set(),includeRooms=false}={
     animated ||= !!node.userData.animation;
     fitting ||= [3001,4001].includes(node.userData.type)||node.isGroup&&node.userData.category==='hardware';
     if(node.userData.type===1005&&!animated&&!fitting){
-      const entry={node,bounds:new THREE.Box3(),inventoryBounds:new THREE.Box3(),parts:[],direct:false,inventoryDirect:false,parent:blocks.at(-1)||null};
+      const entry={node,bounds:new THREE.Box3(),inventoryBounds:new THREE.Box3(),parts:[],direct:false,inventoryDirect:false,hasFixedPanels:false,unassignedMovingPanels:false,parent:blocks.at(-1)||null};
       candidates.set(node,entry);blocks=[...blocks,entry];
     }
     if(node.isGroup&&node.userData.category==='part'&&!fitting){
@@ -56,7 +56,14 @@ export function createOverallModel(source,{rooms=new Set(),includeRooms=false}={
           if(!animated&&blocks.length)blocks.at(-1).inventoryDirect=true;
           if(!purchased){
             bounds.union(box);for(const entry of blocks)entry.bounds.union(box);
-            if(!animated&&blocks.length)blocks.at(-1).direct=true;
+            const owner=blocks.at(-1);
+            if(owner){
+              if(animated)owner.unassignedMovingPanels=true;
+              else{
+                owner.direct=true;
+                owner.hasFixedPanels=true;
+              }
+            }
           }
         }
       }
@@ -66,11 +73,19 @@ export function createOverallModel(source,{rooms=new Set(),includeRooms=false}={
   visit(source);
   if(includeRooms===true){appendDrawingRooms(root,context.roomObjects);for(const mesh of root.children)if(mesh.isMesh&&mesh.userData.drawingRoom)visualBounds.union(meshBounds(mesh,mesh.matrix));}
   root.updateMatrixWorld(true);
-  // Pure wrappers descend to their child modules. A cabinet owning panels keeps
-  // its nested drawers/facades together; hardware-only blocks are not modules.
+  // Resolve moving panels that had no fixed cabinet in their own branch.
+  // Search along source ancestry only, and stop once the panel has an owner.
+  // A wrapper around complete cabinets therefore keeps its separate modules.
+  for(const entry of [...candidates.values()].reverse()){
+    entry.isAssembly=entry.direct||entry.hasFixedPanels&&entry.unassignedMovingPanels;
+    if(entry.parent){
+      entry.parent.hasFixedPanels ||= entry.hasFixedPanels;
+      if(!entry.isAssembly)entry.parent.unassignedMovingPanels ||= entry.unassignedMovingPanels;
+    }
+  }
   const inventoryModules=[...candidates.values()].filter(entry=>{
-    if(entry.inventoryBounds.isEmpty()||!entry.inventoryDirect)return false;
-    for(let p=entry.parent;p;p=p.parent)if(p.direct)return false;
+    if(entry.inventoryBounds.isEmpty()||!(entry.inventoryDirect||entry.isAssembly))return false;
+    for(let p=entry.parent;p;p=p.parent)if(p.isAssembly)return false;
     return true;
   }).sort((a,b)=>a.inventoryBounds.min.x-b.inventoryBounds.min.x||a.inventoryBounds.min.z-b.inventoryBounds.min.z||a.inventoryBounds.min.y-b.inventoryBounds.min.y);
   // Reuse the viewer's confirmed frame boundaries. Profile-only facade frames
@@ -79,7 +94,7 @@ export function createOverallModel(source,{rooms=new Set(),includeRooms=false}={
   const visibility=new PanelVisibility(source,meshes,{includeProfiles:true});
   let frames;
   try{frames=new Set([...visibility.frameFacades,...visibility.frameParts]);}finally{visibility.dispose();}
-  const modules=inventoryModules.filter(entry=>entry.direct&&!entry.bounds.isEmpty()&&isDocumentAssemblyModule(entry,{frameFacades:frames}))
+  const modules=inventoryModules.filter(entry=>entry.isAssembly&&!entry.bounds.isEmpty()&&isDocumentAssemblyModule(entry,{frameFacades:frames}))
     .sort((a,b)=>a.bounds.min.x-b.bounds.min.x||a.bounds.min.z-b.bounds.min.z||a.bounds.min.y-b.bounds.min.y);
   modules.forEach((entry,i)=>{entry.number=i+1;entry.name=entry.node.name||`Блок ${entry.node.userData.objectId}`;entry.id=entry.node.userData.objectId;entry.size=entry.bounds.getSize(new THREE.Vector3());});
   return {root,bounds,visualBounds,modules,inventoryModules,meshCount,roomObjects:context.roomObjects,includeRooms:includeRooms===true,dispose(){root.clear();}};

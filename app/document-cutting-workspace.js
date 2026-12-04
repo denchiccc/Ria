@@ -2,6 +2,7 @@ import {escapeText as esc,mm} from './drawing-svg.js';
 import {cuttingMapEdges,cuttingMapGrooves,cuttingMapGrooveStrokes,cuttingMapOutlines} from './document-cutting-map-marks.js';
 import {cuttingEdgeMarks} from './document-cutting-marks.js';
 import {cuttingPartNumber} from './document-cutting-data.js';
+import {cuttingEdgeModeLabel} from './cutting-size-label.js';
 import {cuttingPlacementOrientation,editCuttingPlan,findUnplacedCuttingEdit,nearestValidCuttingPlacement} from './document-cutting-editor.js';
 import {cuttingOriginOnRight,cuttingTopX} from './document-cutting-orientation.js';
 
@@ -185,14 +186,14 @@ function inspector(group,parts,draft,readOnly,{showPartSettings,showBuild}) {
   const picked=isGroup?'Группа · '+parts.length+' дет.':partLabel(piece.part);
   return '<div class="cw-picked"><strong>'+esc(picked)+'</strong><span>'+(!isGroup?'Заготовка: ':'')+esc(sizes(rotated?size.height:size.width,rotated?size.width:size.height))+(!isGroup&&piece.copyNumber?' · изделие '+piece.copyNumber:'')+'</span>'
     +(adjustment?'<span>В модели: '+esc(sizes(adjustment.sourceWidth,adjustment.sourceHeight))+'</span>'
-      +'<span>'+esc([adjustment.subtractEdges?'Вычет кромки включён':'Вычет кромки выключен',
-        adjustment.jointing?'Прифуговка +'+mm(adjustment.jointingAllowance)+' мм на сторону':'Прифуговка выключена',
+      +'<span>'+esc([cuttingEdgeModeLabel(adjustment),
         adjustment.glueAllowance>0?'Склейка +'+mm(adjustment.glueAllowance)+' мм на сторону':''].filter(Boolean).join(' · '))+'</span>':'')+'</div>'
     +(piece.pendingPlacement?button('cancel-placement','Отмена',{disabled:readOnly}):'')
     +(isGroup?button('group-clear','Разгруппировать',{disabled:readOnly}):'')
     +(!isGroup&&piece.grainGroup?'<p class="cw-hint">Деталь входит в группу подбора текстуры.</p>':'')
     +'<label class="cw-field">Лист назначения<select data-cw-field="target"'+disable(locked)+'>'
     +group.sheets.map(sheet=>option(sheet.number,'Лист '+sheet.number,draft.targetSheetNumber===sheet.number)).join('')+'</select></label>'
+    +'<p class="cw-hint">Выберите, куда поместить деталь или группу после подтверждения правки.</p>'
     +'<div class="cw-coordinates"><label class="cw-field">X от '+(originOnRight?'правого':'левого')+' края<input type="text" inputmode="decimal" data-cw-field="x" value="'+esc(draft.x)+'"'+disable(locked)+'></label>'
     +'<label class="cw-field">Y от верхнего края<input type="text" inputmode="decimal" data-cw-field="y" value="'+esc(draft.y)+'"'+disable(locked)+'></label></div>'
     +(isGroup?'':button('rotate','Поворот 90°',{disabled:locked||grainLocksRotation&&!rotated,pressed:rotated}))
@@ -204,6 +205,7 @@ function inspector(group,parts,draft,readOnly,{showPartSettings,showBuild}) {
     +(!isGroup&&!piece.pendingPlacement&&!piece.grainGroup?button('unplace','Снять с листа',{disabled:locked}):'')
     +(!isGroup&&showPartSettings?button('part-settings','Настройки детали',{disabled:readOnly}):'')
     +(showBuild?button('build-cutting','Рассчитать раскрой',{primary:true,disabled:readOnly}):'')
+    +(!isGroup&&!piece.pendingPlacement&&!piece.grainGroup?'<p class="cw-hint">Снятая деталь переходит в список неразмещённых и доступна для повторной установки.</p>':'')
     +'<div class="cw-status cw-status-inline" data-cw-edit-status hidden role="status"></div>'
     +'<p class="cw-hint">'+(isGroup?'X и Y задают '+(originOnRight?'правый':'левый')+' верхний угол группы.':'Координаты в мм.')
     +(piece.pendingPlacement?'':'<span class="cw-desktop-hint"> Перетащите выделенное мышью или сдвиньте стрелками на 1 мм, с Shift — на 10 мм.</span>')+'</p>';
@@ -228,6 +230,7 @@ function variantsMarkup(state,ui,actions,locked) {
       }).join('')+'</select></label>'+button('load','Открыть',{disabled:locked||!chosen||chosen.stale})+(removable?button('remove',ui.removeRequested?'Удалить вариант':'Удалить',{disabled:locked}):'')+'</div>':'')
     +(canSave&&state.plan?'<div class="cw-variant-row"><label class="cw-field">Имя нового варианта<input data-cw-field="variant-name" type="text" maxlength="100" value="'+esc(ui.variantName)+'" placeholder="Например, Раскрой из остатков"'+disable(locked)+'></label>'
       +button('save','Сохранить вариант',{disabled:locked})+'</div>':'')
+    +(canSave&&state.plan?'<p class="cw-hint">Сохранённый вариант можно снова открыть с тем же расположением деталей.</p>':'')
     +(state.hasUnsavedEdits?'<div class="cw-stock-actions"><p class="cw-hint">Есть несохранённые правки.</p>'
       +(canSave&&current&&!current.stale&&status==='draft'&&state.plan?button('save-current','Сохранить правки',{disabled:locked}):'')+'</div>':'')
     +(confirming?'<p class="cw-hint">Подтверждение спишет зарезервированные материалы и добавит на склад полезные остатки.</p>':'')
@@ -245,7 +248,8 @@ function sheetMarkup(group,sheet,parts,ui,pattern,busy,readOnly,inspectorOptions
     +esc([stock.id!=='standard'?stock.id?.split(' [')[0]:null,integer.format(list.length)+' дет.',integer.format(leftovers)+' ост.'].filter(Boolean).join(' · '))+'</span></div><div class="cw-zoom">'
     +button('less','Уменьшить',{iconOnly:true,disabled:ui.zoom<=1})+button('fit','Вписать лист',{iconOnly:true,disabled:ui.zoom===1})+button('more','Увеличить',{iconOnly:true,disabled:ui.zoom>=3})
     +'</div></div>'
-    +'<label class="cw-cut-snap"><input type="checkbox" data-cw-field="snap-to-cuts"'+(ui.snapToCuts?' checked':'')+disable(readOnly)+'> Привязка к пропилам</label>'
+    +'<label class="cw-cut-snap"><input type="checkbox" data-cw-field="snap-to-cuts" aria-describedby="'+pattern+'-snap-help"'+(ui.snapToCuts?' checked':'')+disable(readOnly)+'> Привязка к пропилам</label>'
+    +`<p class="cw-hint" id="${pattern}-snap-help">При перетаскивании край детали притягивается к существующему пропилу с учётом ширины диска.</p>`
     +'<div class="cw-map-scroll"><div class="cw-map-size'+(ui.zoom===1?' is-fit':'')+'">'+mapSvg(stock,sheet,ui.selection,pattern)+'</div></div>'
     +'<figcaption><span><i class="cw-key-part"></i>Заготовка</span><span><i class="cw-key-remnant"></i>Остаток</span><span><i class="cw-key-kerf"></i>Пропил</span><span>База X '+(cuttingOriginOnRight(stock.origin)?'справа':'слева')+'</span></figcaption></figure>'
     +'<section class="cw-inspector" aria-label="Редактирование раскладки"><h4>'+(isGroup&&!ui.grouping?'Группа':'Детали')+'</h4>'
@@ -436,7 +440,7 @@ export function createCuttingWorkspace(container,actions={}) {
     const canAdd=typeof state.canAddSheet==='function'?state.canAddSheet(current?.key):state.canAddSheet!==false;
     const metric=(title,value,warning=false)=>'<div'+(warning?' class="cw-warning-metric"':'')+'><dt>'+title+'</dt><dd>'+value+'</dd></div>';
     container.innerHTML='<div class="cw-heading"><h3>Раскрой</h3><div class="cw-actions">'
-      +(actions.onRecalculate?button('recalculate','Пересчитать',{disabled:readOnly,pressed:ui.recalculate}):'')
+      +(actions.onRecalculate?button('recalculate','Рассчитать раскрой',{disabled:readOnly,pressed:ui.recalculate}):'')
       +(actions.onSettings?button('settings','Настройки',{disabled:busy}):'')+(state.canStock?button('stock','Склад',{disabled:busy}):'')
       +(actions.onExport?button('export',state.exportLabel??'Скачать раскрой',{primary:true,disabled:busy||state.canExport===false}):'')+'</div></div>'
       +'<dl class="cw-metrics">'+metric('Листы с деталями',integer.format(plan.sheetCount))+metric('Размещено',integer.format(plan.placedCount))+metric('Не размещено',integer.format(plan.unplacedCount),plan.unplacedCount>0)
@@ -454,6 +458,7 @@ export function createCuttingWorkspace(container,actions={}) {
         +(ui.recalcPriority==='workshop'?'<label class="cw-field">Дополнительные листы<select data-cw-field="recalc-budget"'+disable(readOnly)+'>'
           +sheetBudgets.map(count=>option(count,count===0?'Без дополнительных листов':'До '+count,ui.recalcBudget===count)).join('')+'</select></label>':'')
         +button('recalc-run',state.hasManualLayout?'Пересчитать без ручных правок':'Рассчитать',{primary:true,disabled:readOnly})+'</div>':'')
+      +(ui.recalculate?'<p class="cw-hint">Пересчёт строит новую раскладку по выбранным правилам для полос и деталей.</p>':'')
       +workshopComparison(plan.optimization,{canRecalculate:!!actions.onRecalculate,readOnly})
       +'<div class="cw-sheet-controls"><label class="cw-field">Материал<select data-cw-field="material"'+disable(busy||!plan.groups.length)+'>'
       +plan.groups.map(entry=>option(entry.key,entry.material+(entry.thickness?' · '+mm(entry.thickness)+' мм':'')+' ('+entry.sheets.length+')',entry.key===ui.material)).join('')+'</select></label>'
@@ -833,11 +838,26 @@ export function createCuttingWorkspace(container,actions={}) {
         break;
       }
       case 'edit': applyDraft(); break;
-      case 'rotate':
-        ui.draft.rotate=!ui.draft.rotate;
-        message('');
-        draw();
+      case 'rotate': {
+        const [piece]=sources();
+        if(!piece||editLocked())break;
+        if(ui.unplaced){
+          ui.draft.rotate=!ui.draft.rotate;
+          message('');
+          draw();
+          break;
+        }
+        const sheetNumber=ui.selection.sheetNumber;
+        const edit=draftEdit({x:piece.x,y:piece.y,targetSheetNumber:sheetNumber,rotate:true},[piece],null,sheetNumber);
+        const anchor=nearestValidCuttingPlacement(state.plan,edit);
+        expectedEdit=piece;
+        if(anchor)invoke('onEdit',[{...edit,...anchor}],'Деталь повёрнута.');
+        else{
+          invoke('onEdit',[{...edit,kind:'unplace'}],
+            'Деталь повёрнута и снята с листа. Разместите её из списка неразмещённых деталей.');
+        }
         break;
+      }
       case 'load': if (ui.variant) invoke('onLoad',[ui.variant],'Вариант открыт.'); break;
       case 'save-current': {
         const current=state.variants.find(row=>String(row.id)===String(state.activeVariantId));

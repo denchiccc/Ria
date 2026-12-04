@@ -1,3 +1,4 @@
+import {documentLabel} from './document-locale.js';
 import * as THREE from '/vendor/three.module.js';
 import {productionTextWidth} from './document-production-pages.js';
 import {ASSEMBLY_VIEWS} from './assembly-views.js';
@@ -24,7 +25,7 @@ function wrap(value,width,font=FONT){
   return result;
 }
 
-function schedule(title,kind,columns,rows,maxRowLines){
+export function schedule(title,kind,columns,rows,maxRowLines){
   const padding=4.8;
   const widths=columns.map((column,index)=>Math.min(column.max??Infinity,Math.max(column.min??0,productionTextWidth(column.label,FONT)+padding,...rows.map(row=>productionTextWidth(row.cells[index],FONT)+padding))));
   for(let index=0;index<columns.length;index++)if(columns[index].group&&(index===0||columns[index-1].group!==columns[index].group)){
@@ -65,15 +66,15 @@ export function productionAssemblySchedules(data,{parts=[],aliases=new Map(),ali
   profiles.sort((a,b)=>String(a.number).localeCompare(String(b.number),'ru',{numeric:true}));
   const result=[];
   if(panels.length){
-    const columns=[{key:'number',label:'Поз.',min:19.68,max:75},{key:'name',label:'Наименование',min:55,max:135},{key:'thickness',label:'Тол.',min:20.88},{key:'length',label:'Длина',group:'Готовая деталь',min:29.16},{key:'width',label:'Ширина',group:'Готовая деталь',min:33.12},{key:'quantity',label:'Кол-во',min:28.8},{key:'material',label:'Материал',max:240}];
+    const columns=[{key:'number',label:documentLabel('Поз.'),min:19.68,max:75},{key:'name',label:documentLabel('Наименование'),min:55,max:135},{key:'thickness',label:documentLabel('Тол.'),min:20.88},{key:'length',label:documentLabel('Длина'),group:documentLabel('Готовая деталь'),min:29.16},{key:'width',label:documentLabel('Ширина'),group:documentLabel('Готовая деталь'),min:33.12},{key:'quantity',label:documentLabel('Кол-во'),min:28.8},{key:'material',label:documentLabel('Материал'),max:240}];
     const grooves=panels.some(row=>row.cells[7]),notes=panels.some(row=>row.cells[8]);
-    if(grooves)columns.push({key:'grooves',label:'Паз',max:95});
-    if(notes)columns.push({key:'notes',label:'Примечание',max:110});
-    result.push(schedule('Спецификация на панели','production-module-parts',columns,panels.map(row=>({...row,cells:[...row.cells.slice(0,7),...(grooves?[row.cells[7]]:[]),...(notes?[row.cells[8]]:[])]})),maxRowLines));
+    if(grooves)columns.push({key:'grooves',label:documentLabel('Паз'),max:95});
+    if(notes)columns.push({key:'notes',label:documentLabel('Примечание'),max:110});
+    result.push(schedule(documentLabel('Спецификация на панели'),'production-module-parts',columns,panels.map(row=>({...row,cells:[...row.cells.slice(0,7),...(grooves?[row.cells[7]]:[]),...(notes?[row.cells[8]]:[])]})),maxRowLines));
   }
-  if(profiles.length)result.push(schedule('Спецификация на профили','production-module-profiles',[{key:'number',label:'Поз.',min:19.68,max:75},{key:'name',label:'Наименование',max:345},{key:'quantity',label:'Кол-во',min:28.8},{key:'length',label:'Длина',min:33.12}],profiles,maxRowLines));
+  if(profiles.length)result.push(schedule(documentLabel('Спецификация на профили'),'production-module-profiles',[{key:'number',label:documentLabel('Поз.'),min:19.68,max:75},{key:'name',label:documentLabel('Наименование'),max:345},{key:'quantity',label:documentLabel('Кол-во'),min:28.8},{key:'length',label:documentLabel('Длина'),min:33.12}],profiles,maxRowLines));
   const hardware=(data.hardware||[]).map((row,index)=>({...row,cells:[String(index+1),row.name,String(row.baseQuantity??row.quantity)+(row.unit&&!/^шт\.?$/iu.test(row.unit)?' '+row.unit:''),row.code||'']}));
-  if(hardware.length)result.push(schedule('Спецификация на фурнитуру и покупные изделия','production-module-hardware',[{key:'number',label:'№',min:14.4},{key:'name',label:'Наименование',max:365},{key:'quantity',label:'Кол-во',min:28.8},{key:'code',label:'Артикул',max:140}],hardware,maxRowLines));
+  if(hardware.length)result.push(schedule(documentLabel('Спецификация на фурнитуру и покупные изделия'),'production-module-hardware',[{key:'number',label:'№',min:14.4},{key:'name',label:documentLabel('Наименование'),max:365},{key:'quantity',label:documentLabel('Кол-во'),min:28.8},{key:'code',label:documentLabel('Артикул'),max:140}],hardware,maxRowLines));
   return result;
 }
 
@@ -168,7 +169,20 @@ export function drawProductionAssemblySketch(book,render,area,options={}){
     for(const leader of layout.leaders)leader.point=[layout.fitted.x+(leader.point[0]-previous.x)/previous.ratio*layout.fitted.ratio,layout.fitted.y+(leader.point[1]-previous.y)/previous.ratio*layout.fitted.ratio];
   }
   book.image(render,layout.fitted.x,layout.fitted.y,layout.fitted.w,layout.fitted.h);book.current.items.at(-1).area='content';
+  if(options.classicLeaders)arrangeClassicCallouts(layout.leaders,area,scale);
   for(const leader of layout.leaders){
+    if(options.classicLeaders){
+      const [cx,cy]=leader.point,[ex,ey]=leader.elbow;
+      const radius=Math.max(2.5,leader.font*.225),distance=Math.hypot(ex-cx,ey-cy);
+      if(distance>radius)book.line(cx+(ex-cx)*radius/distance,cy+(ey-cy)*radius/distance,ex,ey,INK,.55);
+      const points=Array.from({length:28},(_,i)=>[cx+radius*Math.cos(i*2*Math.PI/28),cy+radius*Math.sin(i*2*Math.PI/28)]);
+      book.current.items.push({kind:'path',points,closed:true,fill:'#ffffff',color:INK,width:.6,area:'content',assemblyPositionRing:leader.sourceLabel});
+      book.line(leader.shelf[0],ey,leader.shelf[1],ey,INK,.55);
+      book.current.items.at(-1).assemblyPositionLeader=leader.sourceLabel;
+      book.text(leader.label,leader.x,leader.y,leader.font,false,INK);
+      Object.assign(book.current.items.at(-1),{assemblyPosition:leader.sourceLabel,assemblyAliases:[leader.sourceLabel],assemblyLabelBounds:leader.labelBounds});
+      continue;
+    }
     const radius=2.65*scale;
     for(let at=0;at<14;at++){const a=at/14*Math.PI*2,b=(at+1)/14*Math.PI*2;book.line(leader.point[0]+Math.cos(a)*radius,leader.point[1]+Math.sin(a)*radius,leader.point[0]+Math.cos(b)*radius,leader.point[1]+Math.sin(b)*radius,INK,.24*scale);}
     book.line(...leader.point,...leader.elbow,INK,.36*scale);book.current.items.at(-1).assemblyPositionLeader=leader.sourceLabel;
@@ -178,8 +192,44 @@ export function drawProductionAssemblySketch(book,render,area,options={}){
   book.current.assemblyPositions=layout.leaders.map(leader=>leader.sourceLabel);return layout;
 }
 
+// Sort each side in attachment order so adjacent leaders fan out without crossing.
+// The first and last shelves extend beyond the attachment range, as on the shop print.
+function arrangeClassicCallouts(leaders,area,scale){
+  const center=area.x+area.w/2;
+  const sorted=[...leaders].sort((a,b)=>a.point[0]-b.point[0]);
+  const leftCount=Math.min(Math.ceil(sorted.length*.65),Math.max(Math.floor(sorted.length*.35),sorted.filter(p=>p.point[0]<center).length));
+  for(const [isLeft,list] of [[true,sorted.slice(0,leftCount)],[false,sorted.slice(leftCount)]]){
+    if(!list.length)continue;
+    list.sort((a,b)=>a.point[1]-b.point[1]);
+    const font=list[0].font,headroom=font*1.2;
+    const top=area.y+headroom,bottom=area.y+area.h-4*scale;
+    const first=Math.max(top,list[0].point[1]-headroom*1.8);
+    const last=Math.min(bottom,list.at(-1).point[1]+headroom*1.8);
+    const span=Math.min(bottom-top,Math.max(last-first,(list.length-1)*font*1.35));
+    const start=Math.max(top,Math.min((first+last-span)/2,bottom-span));
+    list.forEach((leader,i)=>{
+      const shelfWidth=Math.max(leader.width+5*scale,font*1.4);
+      const outer=isLeft?area.x+2*scale:area.x+area.w-2*scale;
+      const inner=isLeft?outer+shelfWidth:outer-shelfWidth;
+      const y=list.length===1?(first+last)/2:start+i*span/(list.length-1);
+      leader.shelf=[Math.min(outer,inner),Math.max(outer,inner)];
+      leader.elbow=[inner,y];
+      leader.x=(outer+inner-leader.width)/2;
+      leader.y=y-2.5*scale;
+      leader.labelBounds={left:leader.x,top:leader.y-font,right:leader.x+leader.width,bottom:y};
+    });
+  }
+}
+
+export function compactAssemblyTable(table){
+  const linePitch=9.2;
+  const rows=table.rows.map(row=>({...row,height:row.height*linePitch/PITCH}));
+  const headerHeight=table.headerRows*linePitch;
+  return {...table,rows,linePitch,headerHeight,height:headerHeight+total(rows.map(row=>row.height)),titleHeight:14,gap:6};
+}
+
 export function drawProductionAssemblyTable(book,table,{x,y,scale=1,start=0,end=table.rows.length}={}){
-  const font=FONT*scale,pitch=PITCH*scale,padding=2.4*scale,width=table.width*scale,titleFont=8.52*scale;
+  const font=FONT*scale,pitch=(table.linePitch??PITCH)*scale,padding=2.4*scale,width=table.width*scale,titleFont=8.52*scale;
   book.text(table.title,x+(width-productionTextWidth(table.title,titleFont))/2,y+titleFont,titleFont,false,INK);
   y+=table.titleHeight*scale;const top=y,headerHeight=table.headerHeight*scale;
   let left=x;
@@ -204,6 +254,35 @@ export function drawProductionAssemblyTable(book,table,{x,y,scale=1,start=0,end=
   book.line(x,top,x+width,top,INK,.24*scale);book.line(x,top,x,y,INK,.24*scale);book.line(x+width,top,x+width,y,INK,.24*scale);
   (book.current.productionAssemblyTables??=[]).push({kind:table.kind,x,y:top,width,height:y-top,font,rows:end-start});
   return y+table.gap*scale;
+}
+
+export function flowProductionAssemblyTables(book,tables,{page=null,y,inlineScale=1,inlineX,openPage}){
+  if(!tables.length)return;
+  const widestTable=Math.max(1,...tables.map(table=>table.width));
+  function nextPage(){
+    page=openPage(Boolean(page));
+    y=page.content.y+8;
+  }
+  if(!page)nextPage();
+  for(const table of tables){
+    let start=0;
+    while(start<table.rows.length){
+      const scale=page.assemblySpecificationSheet?Math.min(1,page.content.width/widestTable):inlineScale;
+      const x=page.assemblySpecificationSheet?page.content.x+(page.content.width-table.width*scale)/2:inlineX;
+      const bottom=page.content.bottom-7.08;
+      let end=start,height=(table.titleHeight+table.headerHeight+table.gap)*scale;
+      while(end<table.rows.length&&y+height+table.rows[end].height*scale<=bottom+.000001){
+        height+=table.rows[end].height*scale;end++;
+      }
+      if(end===start){
+        if(page.assemblySpecificationSheet&&y===page.content.y+8)throw Error(documentLabel('Строка спецификации не помещается на листе.'));
+        nextPage();continue;
+      }
+      y=drawProductionAssemblyTable(book,table,{x,y,scale,start,end});
+      start=end;
+      if(start<table.rows.length)nextPage();
+    }
+  }
 }
 
 export const productionAssemblyMinimumFont=MIN_FONT;

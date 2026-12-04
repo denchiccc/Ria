@@ -1,0 +1,18 @@
+# Frontend files are synced from mebelview.ru with LF endings; keep them that way.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binaries must never be converted.
+*.exe binary
+*.png binary
+*.ico binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.wasm binary
+*.b3d binary
+*.sto binary
+*.bin binary

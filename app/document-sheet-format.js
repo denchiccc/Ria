@@ -16,3 +16,12 @@ export function inferSheetFormat(name,thickness){
   }
   return formats.size===1?[...formats.values()][0]:null;
 }
+
+export function materialSheetSettings(material,settings){
+  const saved={included:true,respectGrain:true,length:null,width:null,grainAxis:'x',...settings};
+  const inferred=inferSheetFormat(material.material,material.thickness);
+  for(const field of ['length','width']){
+    if(!Number.isFinite(saved[field])&&saved[field+'Manual']!==true&&inferred)saved[field]=inferred[field];
+  }
+  return saved;
+}

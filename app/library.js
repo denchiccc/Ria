@@ -1,9 +1,11 @@
 import './presence.js';
-import {abortReason,withRequestTimeout} from './request-abort.js';
+import {withRequestTimeout} from './request-abort.js';
 import {uploadModel,newUploadId} from './model-upload.js';
-import {startLocalModelScene} from './local-model-scene.js';
+import {startLocalModelScene,firstUploadScene} from './local-model-scene.js';
+import {viewerLoadTiming} from './viewer-load-timing.js';
 import {downloadModelFile,modelFileFormat,modelSourceFormat,modelFormatLabel} from './model-download.js';
 import { loadViewer, clearModel } from './viewer-loader.js';
+import {getLabelScanner} from './label-scanner.js';
 import {loadPreparedScene,sceneWaitProgress} from './prepared-scene.js';
 import {fetchOriginalModel} from './download-progress.js';
 import {modelLoadingProgress} from './loading-progress.js';
@@ -11,6 +13,7 @@ import { openTextureManager, imageFiles } from './texture-ui.js';
 import {prefetchTextures} from './texture-prefetch.js';
 import { openGroup, openSharing, roleNames } from './access-ui.js';
 import { openAdmin, closeAdmin } from './admin-ui.js';
+import {openServerHealth} from './admin-server-health.js';
 import { openPublicShare } from './public-share-ui.js';
 import { openEmbed } from './embed-ui.js';
 import { AuthCaptcha } from './auth-captcha.js';
@@ -18,14 +21,16 @@ import { RegistrationLegal } from './registration-legal.js';
 import { installAccountOptions } from './account-options.js';
 import { formatPrice } from './model-price.js';
 import { installAccountMenu } from './account-menu.js';
+import {setLanguage} from './site-locale.js';
 import { EmailVerification } from './email-verification.js';
 import { PasswordReset } from './password-reset.js';
 import {installConverterUsage} from './converter-usage-ui.js';
 import {installServiceAccess} from './service-access-ui.js';
 import {createAuthReturn,authReturnTarget} from './auth-return.js';
 import { installProduction } from './production-ui.js';
-import { installBazisPublish } from './bazis-publish-ui.js';
 import { installLibraryFolderDialog } from './library-folders.js';
+import {installSketchLibrary} from './library-sketches.js';
+import {clearSketchArchives} from './sketch-archive-cache.js';
 
 function canReadModelLocally(model){
   return model.canDownload===true&&model.canCreateDrawings!==false&&
@@ -49,11 +54,11 @@ async function modelDetails(base,signal){
 }
 const $ = id => document.getElementById(id);
 installAccountMenu();
-installBazisPublish({api});
 const publicTitle='Вход — МЕБЕЛЬ VIEW';
 const authCaptcha = new AuthCaptcha($('auth-form'));
 const registrationLegal = new RegistrationLegal($('auth-form'),()=>syncAuthCaptcha());
 let sessionChecked=false;
+const pageLanguage=document.documentElement.lang;
 let constructorApprovalRequired=true;
 function syncRegistrationApprovalHint(){
   $('auth-approval-hint').hidden=mode!=='register'||!constructorApprovalRequired;
@@ -62,14 +67,12 @@ let user = null, mode = 'login', models = [], pendingDelete = null, uploading = 
 const sceneNoteNotifications=installSceneNoteNotifications();
 const converterUsage=installConverterUsage({api,visible:()=>!!user?.isAdmin&&!$('admin-page').hidden});
 const authReturn=createAuthReturn();
-let libraryLoadId=0, roomSurveys;
+let libraryLoadId=0;
 let libraryHasSnapshot=false, foregroundLibraryRoute=null, restoringLibraryRoute=null;
 let libraryFolders = [], libraryFolderFilter = 'all';
-const surveyTab=$('library-tab-surveys'),surveyHost=$('library-surveys-panel');
-const libraryTabs=surveyTab&&surveyHost?['b3d','pro100','surveys']:['b3d','pro100'];
-const surveyRoute=()=>/^#library\/surveys(?:\/(new|[a-f0-9-]{36}))?$/.exec(location.hash);
+const libraryTabs=['b3d','pro100','sketch'];
 let libraryFormat='b3d';
-try{const saved=localStorage.getItem('mebelview.libraryFormat');if(['b3d','pro100'].includes(saved))libraryFormat=saved;}catch{}
+try{const saved=localStorage.getItem('mebelview.libraryFormat');if(libraryTabs.includes(saved))libraryFormat=saved;}catch{}
 const modelDownloads=new Map();
 const emailVerification=new EmailVerification({api,complete:async next=>{account(next);await finishAuthentication();},back:()=>{history.replaceState(null,'','#register');authMode('register');$('auth-email').focus();}});
 const passwordReset=new PasswordReset({api,changed:()=>syncAuthCaptcha(),back:()=>{history.replaceState(null,'','#login');document.title=publicTitle;authMode('login');$('auth-email').focus();},complete:email=>{
@@ -82,6 +85,8 @@ try { pendingShare = sessionStorage.getItem('bazis.pendingShare'); } catch {}
 function shareIntent(value) { pendingShare = value; try { if(value) sessionStorage.setItem('bazis.pendingShare',value); else sessionStorage.removeItem('bazis.pendingShare'); } catch {} }
 const notesShareToken = () => /^notes:([a-f0-9]{64})$/.exec(pendingShare)?.[1];
 let activeModel = null, pendingUpdate = null, replacementFile = null, loadingRoute = false, updateDialogId = 0;
+let pendingLabel=null,orderModel=null;
+const modelSelectionTimes=new WeakMap();
 const isPending = () => user?.approvalStatus === 'pending';
 const isConstructor = () => user?.role === 'constructor' && !isPending();
 const uploadIds = new Map();
@@ -107,6 +112,18 @@ const production=installProduction({api,changed:(id,status)=>{
 }});
 const formatSize = n => n >= 1024 ** 3 ? `${(n / 1024 ** 3).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} ГБ` : n < 1024 * 1024 ? `${Math.round(n / 1024)} КБ` : `${(n / 1024 / 1024).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} МБ`;
 const toast = text => { $('toast-text').textContent = text; $('toast').hidden = false; };
+const sketchLibrary=installSketchLibrary({
+  element:$,request:timedLibraryRequest,api,icon,account:()=>user,
+  active:()=>!!user&&currentLibraryFormat()==='sketch',toast
+});
+async function uploadSketchFromLibrary(){
+  try{
+    const {openSketchUpload}=await import('./library-sketch-upload.js');
+    if(user&&!$('library-page').hidden&&currentLibraryFormat()==='sketch'){
+      await openSketchUpload({userId:user.id,models:libraryHasSnapshot?models:undefined});
+    }
+  }catch(e){toast(e.message);}
+}
 const folderDialog = installLibraryFolderDialog({element:$, api, folders:() => libraryFolders, saved:change => {
   if (change.folder) setLibraryFolders([...libraryFolders.filter(f => f.id !== change.folder.id), change.folder]);
   if (change.select) libraryFolderFilter = change.select;
@@ -135,15 +152,24 @@ const accountOptions=installAccountOptions({api,getModel:()=>activeModel,busy:()
   priceChanged:model=>{if(activeModel?.id===model.id){activeModel=model;accountOptions.showPrice(model);}models=models.map(m=>m.id===model.id?{...m,...model}:m);toast(model.priceKopecks==null?'Стоимость скрыта.':'Стоимость сохранена.');}
 });
 function syncAuthCaptcha() { authCaptcha.setActive(sessionChecked&&!user&&!emailVerification.active&&!passwordReset.active&&!$('auth-page').hidden&&(mode==='login'||registrationLegal.consent.checked)); }
-function page(id) { for (const name of ['auth-page', 'approval-page', 'library-page', 'admin-page', 'workspace', 'boot-state']) $(name).hidden = name !== id; syncAuthCaptcha();delete document.documentElement.dataset.startingShare;delete document.documentElement.dataset.startingLibrary; $('page-robots').content='noindex,nofollow'; window.dispatchEvent(new Event('mebelview:page')); if(id==='admin-page')void converterUsage.open();else converterUsage.close(); }
+function page(id) {
+  for(const name of ['auth-page','approval-page','library-page','admin-page','workspace','boot-state'])$(name).hidden=name!==id;
+  if(id!=='library-page')sketchLibrary.cancel();
+  syncUploadButton(id==='library-page'&&currentLibraryFormat()==='sketch');
+  syncAuthCaptcha();
+  delete document.documentElement.dataset.startingShare;
+  delete document.documentElement.dataset.startingLibrary;
+  $('page-robots').content='noindex,nofollow';
+  window.dispatchEvent(new Event('mebelview:page'));
+  if(id==='admin-page')void converterUsage.open();else converterUsage.close();
+}
 function sharedError(message) {
   page('boot-state'); document.title = 'Модель недоступна — МЕБЕЛЬ VIEW';
   $('boot-spinner').hidden = true; $('boot-message').textContent = message; $('boot-actions').hidden = false;
 }
 function loggedOut(preserveAuth = false) {
+  if(user)void clearSketchArchives(user.id);
   sceneNoteNotifications.setAccount(null);
-  roomSurveys?.leave();
-  if(surveyTab)surveyTab.hidden=true;
   cancelModelDownloads();
   production.clear();
   if(!preserveAuth)emailVerification.hide();
@@ -153,11 +179,11 @@ function loggedOut(preserveAuth = false) {
   user = null; uploadIds.clear(); serviceAccess.changed(); models = []; activeModel = null; routeId++; routeAbort?.abort(); clearModel(); if (!preserveAuth) authMode('login'); $('toast').hidden = true;
   $('model-grid').replaceChildren(); $('account-nav').hidden = true;
   resetLibrarySummary();
-  for (const id of ['upload-dialog', 'delete-dialog', 'phone-dialog', 'texture-dialog', 'new-model-dialog', 'update-model-dialog', 'group-dialog', 'share-dialog', 'public-share-dialog', 'bazis-publish-dialog']) if ($(id).open) $(id).close();
+  for (const id of ['upload-dialog', 'delete-dialog', 'phone-dialog', 'texture-dialog', 'new-model-dialog', 'update-model-dialog', 'group-dialog', 'share-dialog', 'public-share-dialog']) if ($(id).open) $(id).close();
   page('auth-page'); document.title = publicTitle;
 }
-async function api(path, { method = 'GET', data, signal } = {}) {
-  const response = await fetch(path, { method, credentials: 'same-origin', cache: 'no-store', signal, headers: { 'X-Requested-With': 'BazisView', ...(data !== undefined ? { 'Content-Type': 'application/json' } : {}) }, body: data !== undefined ? JSON.stringify(data) : undefined });
+async function api(path, { method = 'GET', data, signal, headers } = {}) {
+  const response = await fetch(path, { method, credentials: 'same-origin', cache: 'no-store', signal, headers: { 'X-Requested-With': 'BazisView', ...(data !== undefined ? { 'Content-Type': 'application/json' } : {}),...headers }, body: data !== undefined ? JSON.stringify(data) : undefined });
   const result = await response.json();
   if (!response.ok) { if (response.status === 401 && !['/api/login', '/api/register'].includes(path)) loggedOut(); throw Object.assign(new Error(result.error || 'Не удалось выполнить запрос.'),{status:response.status}); }
   return result;
@@ -168,7 +194,7 @@ function authMode(next, resetPassword = true) {
   mode = next; const register = mode === 'register';
   const destination = !pendingShare && authReturnTarget(location);
   const forConverter = destination === '/converter/';
-  const paymentLabel = destination === '/subscription.html' ? 'к тарифам и оплате' : destination === '/script-shop.html' ? 'в магазин скриптов' : '';
+  const paymentLabel = destination === '/subscription.html' ? 'к тарифам и оплате' : destination === '/script-shop.html' ? 'к скриптам для БАЗИС' : '';
   const forNotes = Boolean(notesShareToken());
   registrationLegal.setActive(register);
   authCaptcha.setActive(false);
@@ -190,14 +216,14 @@ function authMode(next, resetPassword = true) {
   syncAuthCaptcha();
 }
 function account(next) {
+  if(next.preferences?.language)setLanguage(next.preferences.language);
   user = next; serviceAccess.changed(); $('account-nav').hidden = false; $('admin-open').hidden = !user.isAdmin || isPending();
   sceneNoteNotifications.setAccount(isPending()?null:user.id);
   $('nav-library').hidden = isPending();
-  if(surveyTab)surveyTab.hidden=!user.isAdmin||isPending();
   $('account-name').textContent = user.name; $('account-name').title = `${user.email} · ${roleNames[user.role]}`;
   $('account-avatar').textContent = user.name.split(/\s+/).slice(0, 2).map(n => n[0]).join('').toUpperCase();
   $('account-role').textContent = roleNames[user.role];
-  for (const id of ['open-file','group-open','library-upload','upload-limit','empty-open','estimates-open','bazis-publish-open']) $(id).hidden = !isConstructor();
+  for (const id of ['open-file','group-open','library-upload','upload-limit','empty-open','estimates-open']) $(id).hidden = !isConstructor();
   $('library-storage').hidden = !isConstructor();
   $('library-description').textContent = isConstructor() ? 'Ваши модели и проекты, к которым вам открыли доступ.' : 'Модели, к которым вам открыли доступ.';
   $('library-empty-description').textContent = isConstructor() ? 'Загрузите B3D или исходный STO. Добавьте участников в группу и откройте им доступ к нужным моделям.' : 'Загрузите модель или попросите другого пользователя открыть вам доступ.';
@@ -228,6 +254,13 @@ $('auth-form').onsubmit = async e => {
   finally { authCaptcha.reset();switches.forEach(b=>b.disabled=false);button.disabled = false; button.textContent = label; }
 };
 async function finishAuthentication() {
+    const language=user?.preferences?.language,reloadKey='mebelview.language-reload';
+    if(language&&language!==pageLanguage){
+      // Invalidate the current JS and HTML after login. A proxy returning an
+      // old representation, or a blocked device cookie, must not loop reloads.
+      const requested=user.id+'/'+language;
+      try{if(sessionStorage.getItem(reloadKey)!==requested){sessionStorage.setItem(reloadKey,requested);location.reload();return;}}catch{}
+    }else{try{sessionStorage.removeItem(reloadKey);}catch{}}
     if (isPending()) { await route(); return; }
     const notesShare = notesShareToken();
     if (notesShare) {
@@ -361,8 +394,9 @@ async function timedLibraryRequest(path,timeoutMs,signal) {
   try { return await api(path,{signal:controller.signal}); }
   finally { clearTimeout(timer);signal?.removeEventListener('abort',abort); }
 }
-function currentLibraryFormat(){return typeof libraryFormat==='string'&&libraryFormat==='pro100'?'pro100':'b3d';}
+function currentLibraryFormat(){return libraryTabs.includes(libraryFormat)?libraryFormat:'b3d';}
 function resetLibrarySummary(){
+  sketchLibrary.reset();
   libraryHasSnapshot=false;foregroundLibraryRoute=null;restoringLibraryRoute=null;
   setLibraryFolders([]);
   libraryFolderFilter = 'all';
@@ -374,51 +408,43 @@ function resetLibrarySummary(){
   $('library-tab-status').textContent='';$('model-search').value='';
 }
 function setLibraryFormat(format,{focus=false,hash=true}={}){
-  if(!libraryTabs.includes(format)||format==='surveys'&&!user?.isAdmin)return;
-  if(format==='surveys'||surveyRoute()){
-    const hash=`#library/${format}`;
-    if(location.hash!==hash)location.hash=hash;
-    if(focus)$('library-tab-'+format).focus();
-    return;
-  }
+  if(!libraryTabs.includes(format))return;
+  const previous=currentLibraryFormat();
   libraryFormat=format;
   try{localStorage.setItem('mebelview.libraryFormat',format);}catch{}
-  if(hash&&typeof location!=='undefined'&&/^#library(?:\/(?:b3d|pro100))?$/.test(location.hash))history.replaceState(null,'',`#library/${format}`);
+  if(hash&&typeof location!=='undefined'&&/^#library(?:\/(?:b3d|pro100|sketch))?$/.test(location.hash))history.replaceState(null,'',`#library/${format}`);
   renderLibrary();
+  if(!$('library-page').hidden)syncUploadButton(format==='sketch');
+  if(hash&&format!==previous){
+    if(format==='sketch')void sketchLibrary.reload();
+    else if(previous==='sketch'){
+      sketchLibrary.cancel();
+      if(!libraryHasSnapshot&&foregroundLibraryRoute!==routeId)void loadLibrary(routeId);
+    }
+  }
   if(focus)$(`library-tab-${format}`).focus();
 }
 function libraryTabKey(event,format){
   if(event.altKey||event.ctrlKey||event.metaKey)return;
-  const formats=libraryTabs.filter(kind=>kind!=='surveys'||user?.isAdmin),index=formats.indexOf(format);let next;
+  const formats=libraryTabs,index=formats.indexOf(format);let next;
   if(event.key==='ArrowRight')next=formats[(index+1)%formats.length];
   if(event.key==='ArrowLeft')next=formats[(index+formats.length-1)%formats.length];
   if(event.key==='Home')next=formats[0];if(event.key==='End')next=formats.at(-1);
   if(!next)return;event.preventDefault();setLibraryFormat(next,{focus:true});
 }
 function showLibraryTab(format){
-  $('library-page').dataset.surveyActive=String(format==='surveys');
+  const sketch=format==='sketch';
+  $('library-format-panel').hidden=sketch;
+  $('library-sketch-panel').hidden=!sketch;
   for(const kind of libraryTabs){
     const tab=$('library-tab-'+kind),selected=kind===format;
     tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;
   }
-  $('library-format-panel').hidden=format==='surveys';
-  if(surveyHost)surveyHost.hidden=format!=='surveys';
 }
-async function openSurveyLibrary(surveyId,signal){
-  showLibraryTab('surveys');
-  $('library-tab-status').textContent='Замеры помещений';
-  $('library-page').dataset.surveyEditing=String(!!surveyId);
-  document.title=(surveyId?'Замер помещения':'Замеры')+' — МЕБЕЛЬ VIEW';
-  const host=surveyHost;
-  try{
-    if(!roomSurveys){
-      host.textContent='Загружаем замеры…';
-      const {installRoomSurveys}=await import('./room-survey-ui.js');
-      if(signal.aborted)return;
-      roomSurveys=installRoomSurveys(host,{api});
-    }
-    await roomSurveys.open(surveyId,{userId:user.id,signal});
-  }catch(error){if(!signal.aborted)host.textContent=error.message||'Не удалось открыть замеры.';}
+function syncUploadButton(sketch){
+  $('header-model-upload').hidden=sketch;
+  $('header-sketch-upload').hidden=!sketch;
+  $('open-file').hidden=!(sketch&&user)&&!isConstructor();
 }
 function setLibraryLoadState(state) {
   const pending=state==='pending';
@@ -440,14 +466,22 @@ function setLibraryFolders(folders) {
   return true;
 }
 function renderLibrary() {
-  if(surveyRoute())return;
-  const format=currentLibraryFormat(),tabModels=models.filter(model=>modelSourceFormat(model)===format);
+  const format=currentLibraryFormat();
   showLibraryTab(format);
+  if(libraryHasSnapshot){
+    for(const kind of ['b3d','pro100']){
+      const count=$(`library-${kind}-count`);
+      count.hidden=false;count.textContent=models.filter(model=>modelSourceFormat(model)===kind).length;
+    }
+  }
+  if(format==='sketch'){sketchLibrary.render();return;}
+  const tabModels=models.filter(model=>modelSourceFormat(model)===format);
+  $('library-count').hidden=!libraryHasSnapshot;
   const query = $('model-search').value.trim().toLocaleLowerCase('ru-RU');
   const allFolders = libraryFolderFilter === 'all';
   const folderNames = new Map(libraryFolders.map(f => [f.id, f.name]));
   const scope = allFolders ? tabModels : tabModels.filter(m => (m.folderId || 'none') === libraryFolderFilter);
-  const filtered = scope.filter(m => (m.title + ' ' + m.filename + ' ' + (folderNames.get(m.folderId) || '')).toLocaleLowerCase('ru-RU').includes(query));
+  const filtered = scope.filter(m => (m.title + ' ' + m.filename + ' ' + (m.productionOrder||'') + ' ' + (folderNames.get(m.folderId) || '')).toLocaleLowerCase('ru-RU').includes(query));
   $('library-format-panel').setAttribute('aria-labelledby',`library-tab-${format}`);
   $('model-search').placeholder=format==='pro100'?'Найти модель PRO100…':'Найти модель БАЗИС…';
   $('model-search').setAttribute('aria-label',format==='pro100'?'Поиск во вкладке PRO100':'Поиск во вкладке БАЗИС');
@@ -455,10 +489,6 @@ function renderLibrary() {
   $('library-folder-filter').value = libraryFolderFilter;
   $('library-folder-edit').hidden = !folderNames.has(libraryFolderFilter);
   $('library-count').hidden=false;$('library-count').textContent = models.length;
-  for(const kind of ['b3d','pro100']){
-    $(`library-${kind}-count`).hidden=false;
-    $(`library-${kind}-count`).textContent=models.filter(model=>modelSourceFormat(model)===kind).length;
-  }
   $('library-tab-status').textContent=`${format==='pro100'?'PRO100':'БАЗИС'}: ${filtered.length} из ${tabModels.length} моделей`;
   const confirmed=$('library-format-panel').dataset.loadState==='ready';
   $('library-empty').hidden = !confirmed || !allFolders || tabModels.length > 0;
@@ -507,6 +537,7 @@ function renderLibrary() {
       menuAction('Переместить в папку', 'folder', () => folderDialog.move(model));
       if(model.isOwn===true||model.canDownload===true){const download=menuAction(`Скачать ${modelFormatLabel(model)}`,'download',()=>downloadLibraryModel(model));download.dataset.modelDownload=model.id;syncModelDownloadButton(download,model.id);}
       if(model.canManage){
+        menuAction('Номер заказа для QR', 'part-numbers', () => showProductionOrder(model));
         menuAction('Переименовать', 'info', () => renameModelDialog(model));
         menuAction('Дублировать', 'cube', () => duplicateLibraryModel(model));
         menuAction('Поделиться ссылкой', 'link', () => openPublicShare(model));
@@ -540,7 +571,7 @@ document.addEventListener('keydown', event => {
   if (menu) { menu.open = false; menu.querySelector('summary').focus(); event.preventDefault(); }
 });
 async function loadLibrary(id, silent = false) {
-  if(surveyRoute() || silent&&(foregroundLibraryRoute===id || restoringLibraryRoute===id))return;
+  if(silent&&(foregroundLibraryRoute===id || restoringLibraryRoute===id))return;
   const foreground=!silent || !libraryHasSnapshot;
   const requestId=++libraryLoadId, current=()=>requestId===libraryLoadId && id===routeId && !!user;
   if(foreground){
@@ -554,6 +585,8 @@ async function loadLibrary(id, silent = false) {
     models=result.models;libraryHasSnapshot=true;setLibraryLoadState('ready');
     if(repaint)renderLibrary();
     $('library-storage').textContent = `${formatSize(result.usedBytes)} из ${formatSize(result.storageLimit)}`;
+    const projectLimit=$('model-project-limit');
+    if(projectLimit&&Number.isInteger(result.projectLimit))projectLimit.textContent=String(result.projectLimit);
   } catch {
     if(foreground && current() && !routeAbort?.signal.aborted)setLibraryLoadState('error');
   } finally {
@@ -561,9 +594,10 @@ async function loadLibrary(id, silent = false) {
   }
 }
 async function route(upload = null) {
+  const label=pendingLabel?.userId===user?.id&&location.hash==='#model/'+pendingLabel?.id?pendingLabel:null;
+  pendingLabel=null;
+  if($('model-order-dialog')?.open)$('model-order-dialog').close();
   folderDialog.close();
-  roomSurveys?.leave();
-  delete $('library-page').dataset.surveyEditing;
   cancelModelDownloads();
   production.clear();
   accountOptions.clear();
@@ -589,19 +623,14 @@ async function route(upload = null) {
   $('account-nav').hidden = !user;
   if (location.hash === '#admin') {
     if(!user?.isAdmin) { library(); toast('Доступно только администратору.'); return; }
-    page('admin-page'); $('nav-library').hidden=false; document.title='Админка — МЕБЕЛЬ VIEW'; await openAdmin(navigateModel); return;
-  }
-  const survey=surveyRoute();
-  if(survey){
-    if(!user.isAdmin||!libraryTabs.includes('surveys')){location.replace('#library/'+currentLibraryFormat());return;}
-    page('library-page');$('nav-library').hidden=true;
-    await openSurveyLibrary(survey[1],signal);return;
+    page('admin-page'); $('nav-library').hidden=false; document.title='Админка — МЕБЕЛЬ VIEW'; openServerHealth(signal); await openAdmin(navigateModel); return;
   }
   if (!match && !publicMatch) {
+    if(/^#library\/surveys(?:\/|$)/.test(location.hash))history.replaceState(null,'','#library/'+(currentLibraryFormat()==='pro100'?'pro100':'b3d'));
     if(['','#login','#register','#verify-email','#forgot-password'].includes(location.hash))history.replaceState(null,'','#library');
-    const tab=/^#library\/(b3d|pro100)$/.exec(location.hash)?.[1];
+    const tab=/^#library\/(b3d|pro100|sketch)$/.exec(location.hash)?.[1];
     if(tab){libraryFormat=tab;try{localStorage.setItem('mebelview.libraryFormat',tab);}catch{}}
-    renderLibrary(); page('library-page'); $('nav-library').hidden = true; document.title = 'Моя библиотека — МЕБЕЛЬ VIEW'; await loadLibrary(id); return;
+    renderLibrary(); page('library-page'); $('nav-library').hidden = true; document.title = 'Моя библиотека — МЕБЕЛЬ VIEW'; await loadActiveLibrary(id); return;
   }
   const base = publicMatch ? `/api/public/${publicMatch[1]}` : `/api/models/${match[1]}`;
   page('workspace'); $('nav-library').hidden = false; $('empty-state').hidden = true; $('loading').hidden = false;
@@ -611,30 +640,41 @@ async function route(upload = null) {
   const viewerReady=loadViewer();
   viewerReady.catch(()=>{});
   let textureLoad;
-  const preview=!publicMatch && upload?.id===match?.[1] ? upload.task : null;
-  if(preview)signal.addEventListener('abort',preview.cancel,{once:true});
+  const localTask=!publicMatch && upload?.id===match?.[1] ? upload.task : null;
+  const timing=viewerLoadTiming(upload?'upload':publicMatch?'share':'library',upload?.started);
+  if(localTask)signal.addEventListener('abort',localTask.cancel,{once:true});
   try {
-    let localScene;
-    if(preview){
-      showProgress('Подготавливаем модель на компьютере…');
-      preview.onProgress(event=>{if(id===routeId)progress.update(event);});
-      localScene=await preview.result.catch(()=>null);
-      if(signal.aborted)throw abortReason(signal);
-    }
     let result, original, prepared, selectedFile;
     for (let attempt=0;attempt<3;attempt++) {
       result=await modelDetails(base,signal);
       const {model}=result;
       const sameUpload=!publicMatch && matchesUpload(upload,model);
-      if(sameUpload && localScene){prepared=localScene;selectedFile=upload.file;break;}
+      if(!sameUpload)localTask?.cancel();
       showProgress('Запрашиваем 3D-сцену…');
-      try{
-        prepared=await loadPreparedScene(base,model,signal,event=>showProgress('Получаем 3D-сцену…',event),{
-          serverOnly:!!(sameUpload && preview),
+      let waiting=true;
+      const readServer=requestSignal=>loadPreparedScene(base,model,requestSignal,event=>showProgress('Получаем 3D-сцену…',event),{
+          serverOnly:!!(sameUpload && localTask),
           queuedFallbackMs:canReadModelLocally(model)?6500:undefined,
-          onPreparing:(...state)=>{if(id===routeId)progress.update(sceneWaitProgress(...state));},
-        });
-      }catch(error){if(error.status===409&&attempt<2)continue;throw error;}
+          onPreparing:(...state)=>{if(id===routeId){timing.building();progress.update(sceneWaitProgress(...state));}},
+          onPreview:async preview=>{
+            const viewer=await viewerReady;
+            if(waiting && id===routeId && !requestSignal.aborted && viewer.showModelPreview(preview,model.id)){
+              timing.interactive();
+            }
+          },
+      });
+      try{
+        if(sameUpload && localTask){
+          localTask.onProgress(event=>{if(id===routeId && waiting)progress.update(event);});
+          prepared=await firstUploadScene(localTask,readServer,signal);
+          selectedFile=upload.file;
+        }else prepared=await readServer(signal);
+      }catch(error){
+        if(error.status!==409 || attempt===2)throw error;
+        if(id===routeId){clearModel();$('empty-state').hidden=true;$('loading').hidden=false;}
+        continue;
+      }
+      finally{waiting=false;}
       if(prepared)break;
       if(model.canDownload===false||model.canCreateDrawings===false)throw Error('Подготовленный 3D-просмотр пока недоступен. Обновите страницу немного позже.');
       if(sameUpload){selectedFile=upload.file;break;}
@@ -650,8 +690,10 @@ async function route(upload = null) {
     const viewer=await viewerReady; if(id!==routeId)return;
     const file=selectedFile??(prepared?{name:result.model.filename,size:result.model.bytes}:new File([original.bytes],result.model.filename));
     const canCreateDrawings=result.model.canCreateDrawings!==false;
-    const rendered=await viewer.openModel(file,result.model.id,prepared,{canCreateDrawings});
+    const canCreateDocumentPacks=result.model.canCreateDocumentPacks!==false;
+    const rendered=await viewer.openModel(file,result.model.id,prepared,{canCreateDrawings,canCreateDocumentPacks});
     if(rendered && id===routeId){
+      timing.complete(prepared===localTask?.ready && prepared?'worker':prepared?'server':'file');
       activeModel=result.model;activeResourceBase=base;activePublicToken=publicMatch?.[1]||null;
       $('model-source-info').hidden=modelSourceFormat(activeModel)!=='pro100';
       accountOptions.showPrice(activeModel);
@@ -662,6 +704,8 @@ async function route(upload = null) {
       } : null;
       viewer.setComponentsContext(activeModel,base,user,signInForNotes);
       viewer.setAnalysisContext(activeModel,base,user);
+      const scanner=getLabelScanner(labelScannerCallbacks);
+      if(label&&!scanner.showProductionPart(label.target))toast('Деталь с бирки не найдена в выбранной модели.');
       for(const control of ['manage-access','manage-textures','update-model','public-share-open'])$(control).hidden=!activeModel.canManage;
       $('public-actions').hidden=!publicMatch;$('public-login').hidden=!!user;
       $('public-download').hidden=!publicMatch||activeModel.canDownload!==true;
@@ -685,7 +729,7 @@ async function route(upload = null) {
       }
     }
   }catch(e){if(e.name!=='AbortError'&&id===routeId){clearModel();activeResourceBase=null;activePublicToken=null;$('public-actions').hidden=true;if(publicMatch)sharedError(e.message === 'Failed to fetch' ? 'Не удалось загрузить модель. Проверьте интернет и попробуйте ещё раз.' : e.message);else{if(user)library();else page('auth-page');toast(e.message);}}}
-  finally{if(preview)signal.removeEventListener('abort',preview.cancel);textureLoad?.dispose();if(id===routeId){$('loading').hidden=true;loadingRoute=false;}}
+  finally{timing.finish();if(localTask){signal.removeEventListener('abort',localTask.cancel);localTask.cancel();}textureLoad?.dispose();if(id===routeId){$('loading').hidden=true;loadingRoute=false;}}
 }
 $('admin-open').onclick=()=>{location.hash='admin';};
 $('public-share-open').onclick=()=>{if(activeModel?.canManage)openPublicShare(activeModel);};
@@ -702,7 +746,52 @@ $('public-add').onclick=async()=>{
 };
 
 function library() { const hash=`#library/${currentLibraryFormat()}`;if(location.hash!==hash)location.hash=hash;else route(); }
+function loadActiveLibrary(id,silent=false){
+  return currentLibraryFormat()==='sketch'?sketchLibrary.reload({silent}):loadLibrary(id,silent);
+}
 function navigateModel(id) { location.hash = `model/${id}`; }
+const labelScannerCallbacks={
+  lookupProductionOrder:async(order,signal)=>(await api('/api/models/by-production-order?'+new URLSearchParams({order}),{signal})).models,
+  openProductionModel(id,target){
+    if(!user)return;
+    if(location.hash==='#model/'+id&&activeModel?.id===id){
+      const scanner=getLabelScanner();
+      if(!scanner.showProductionPart(target))scanner.status('Деталь с бирки не найдена в выбранной модели.');
+      return;
+    }
+    pendingLabel={id,target,userId:user.id};
+    navigateModel(id);
+  },
+};
+$('library-qr').onclick=()=>{
+  const labelScanner=getLabelScanner(labelScannerCallbacks);
+  labelScanner.signedIn=!!user;labelScanner.productionFormat=user?.preferences?.productionQr;
+  labelScanner.open(true);
+};
+function showProductionOrder(model){
+  orderModel=model;
+  $('model-order').value=model.productionOrder||'';
+  $('model-order-status').hidden=true;
+  $('model-order-dialog').showModal();
+}
+$('model-order-close').onclick=()=>$('model-order-dialog').close();
+$('model-order-form').onsubmit=async event=>{
+  event.preventDefault();
+  const model=orderModel,owner=user?.id,form=$('model-order-form'),button=$('model-order-save'),status=$('model-order-status');
+  if(!model||!owner||form.getAttribute('aria-busy')==='true')return;
+  form.setAttribute('aria-busy','true');button.disabled=true;status.hidden=true;
+  try{
+    const saved=await api(`/api/models/${model.id}/production-order`,{method:'PATCH',data:{order:$('model-order').value},headers:{'X-Account-Id':owner}});
+    if(user?.id!==owner)return;
+    models=models.map(item=>item.id===model.id?{...item,productionOrder:saved.productionOrder}:item);
+    if(orderModel===model)$('model-order-dialog').close();
+    if(!$('library-page').hidden)renderLibrary();
+  }catch(error){
+    if(orderModel===model&&$('model-order-dialog').open){status.textContent=error.message;status.hidden=false;}
+  }finally{
+    button.disabled=false;form.removeAttribute('aria-busy');
+  }
+};
 window.addEventListener('hashchange', () => route());
 $('nav-library').onclick = library; $('library-retry').onclick=$('refresh-library').onclick = () => loadLibrary(routeId); $('model-search').oninput = renderLibrary;
 for(const format of libraryTabs){
@@ -720,6 +809,7 @@ function modelUploadError(file,target=null){
 
 async function upload(file, folder = [], target = null, price = null) {
   if (!isConstructor() || uploading) return;
+  const started=modelSelectionTimes.get(file)??performance.now();
   const error=modelUploadError(file,target);if(error){if(target){$('update-error').textContent=error;$('update-error').hidden=false;}else toast(error);return;}
   uploading = true; $('open-file').disabled = true; $('logout').disabled = true;
   $('upload-title').textContent = target ? 'Обновляем модель' : 'Сохраняем модель';
@@ -748,7 +838,7 @@ async function upload(file, folder = [], target = null, price = null) {
     if(task)origin?.removeEventListener('abort',task.cancel);
     // A replay can refer to a project that has since been revised. Its latest
     // geometry is authoritative even if the uploaded File has the same size.
-    const upload={id:result.model.id,revision:target?target.revision+1:1,file};
+    const upload={id:result.model.id,revision:target?target.revision+1:1,file,started};
     if(matchesUpload(upload,result.model) && canReadModelLocally(result.model))upload.task=task;
     else task?.cancel();
     $('model-search').value = '';
@@ -776,7 +866,7 @@ async function upload(file, folder = [], target = null, price = null) {
 }
 function newModel(file = null) {
   if (!isConstructor() || uploading) return;
-  if(file){const error=modelUploadError(file);if(error)return toast(error);}
+  if(file){const error=modelUploadError(file);if(error)return toast(error);modelSelectionTimes.set(file,performance.now());}
   pendingFile = file; pendingFolder = []; createToken=null;
   $('quota-existing-wrap').hidden=true; serviceAccess.refresh();
   accountOptions.resetUpload();
@@ -812,6 +902,7 @@ $('update-file-input').onchange = e => {
   $('update-file-name').textContent = file.name;
   const error=modelUploadError(file,pendingUpdate);
   if(error){$('update-error').textContent=error;$('update-error').hidden=false;return;}
+  modelSelectionTimes.set(file,performance.now());
   replacementFile = file; $('update-start').disabled = !pendingUpdate;
 };
 $('update-as-new').onclick = () => {
@@ -821,7 +912,9 @@ $('update-as-new').onclick = () => {
 };
 $('update-cancel').onclick = () => $('update-model-dialog').close();
 $('update-start').onclick = () => { if (pendingUpdate && replacementFile) { $('update-error').hidden = true; upload(replacementFile,[],pendingUpdate); } };
-for (const id of ['open-file', 'library-upload', 'empty-open']) $(id).onclick = () => newModel();
+$('open-file').onclick=()=>!$('library-page').hidden&&currentLibraryFormat()==='sketch'?uploadSketchFromLibrary():newModel();
+for (const id of ['library-upload', 'empty-open']) $(id).onclick = () => newModel();
+$('sketch-empty-upload').onclick=uploadSketchFromLibrary;
 $('choose-model').onclick = () => $('file-input').click();
 $('choose-upload-folder').onclick = () => $('upload-folder-input').click();
 $('upload-folder-input').onchange = e => { pendingFolder = imageFiles(e.target.files); e.target.value = ''; $('new-folder-name').textContent = `Изображений: ${pendingFolder.length}. Найденные текстуры применятся автоматически.`; };
@@ -840,6 +933,7 @@ $('file-input').onchange = e => {
   createToken=null;
   const error=modelUploadError(file);$('new-model-error').hidden=!error;$('new-model-start').disabled=!!error;pendingFile=error?null:file;serviceAccess.paint();
   if(error){$('new-model-error').textContent=error;return;}
+  modelSelectionTimes.set(file,performance.now());
   $('new-model-name').textContent=`${file.name} · ${modelFileFormat(file.name)==='pro100'?'PRO100, исходный STO':'БАЗИС, B3D'}`;
 };
 $('upload-dialog').addEventListener('cancel', e => e.preventDefault());
@@ -932,7 +1026,14 @@ $('phone-open').onclick = async () => {
 $('phone-close').onclick = () => $('phone-dialog').close();
 async function resumeLibrary() {
   const id=routeId;
-  if(restoringLibraryRoute===id || surveyRoute())return;
+  if(restoringLibraryRoute===id)return;
+  if(currentLibraryFormat()==='sketch'){
+    restoringLibraryRoute=id;
+    try{if(!await refreshAccount()&&routeId===id)await loadActiveLibrary(id);}
+    catch{if(routeId===id&&user)await loadActiveLibrary(id);}
+    finally{if(restoringLibraryRoute===id)restoringLibraryRoute=null;}
+    return;
+  }
   restoringLibraryRoute=id;foregroundLibraryRoute=null;
   libraryLoadId++;
   setLibraryLoadState('pending');
@@ -947,7 +1048,7 @@ async function resumeLibrary() {
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || uploading) return;
   if(isPending()){await checkApproval();return;}
-  if(user && !$('library-page').hidden && !surveyRoute()){await resumeLibrary();return;}
+  if(user && !$('library-page').hidden){await resumeLibrary();return;}
   try { if(user && await refreshAccount())return;await checkViewAccess(); } catch { /* Retry when the connection returns. */ }
 });
 window.addEventListener('pageshow',event=>{
@@ -958,7 +1059,8 @@ async function refreshAccount(){
   const previous=user,result=await timedLibraryRequest('/api/session',10000);
   if(user!==previous)return true;
   if(!result.user||result.user.id!==previous.id){loggedOut();return true;}
-  if(result.user.role!==previous.role||result.user.approvalStatus!==previous.approvalStatus){
+  if(result.user.role!==previous.role||result.user.approvalStatus!==previous.approvalStatus||
+    (result.user.preferences?.language&&result.user.preferences.language!==pageLanguage)){
     models=[];$('model-grid').replaceChildren();resetLibrarySummary();for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();account(result.user);await finishAuthentication();return true;
   }
   return false;
@@ -988,7 +1090,7 @@ async function checkViewAccess() {
   if(isPending())return;
   if (!$('library-page').hidden) {
     checkingAccess = true;
-    try { await loadLibrary(routeId,true); } finally { checkingAccess = false; }
+    try { await loadActiveLibrary(routeId,true); } finally { checkingAccess = false; }
     return;
   }
   if (!activeModel || $('workspace').hidden) return;
@@ -1001,7 +1103,8 @@ async function checkViewAccess() {
     if (response.ok) {
       const result = await response.json();
       if (id !== routeId) return;
-      if ((result.model.canCreateDrawings !== false) !== (model.canCreateDrawings !== false)) {
+      if ((result.model.canCreateDrawings !== false) !== (model.canCreateDrawings !== false) ||
+          (result.model.canCreateDocumentPacks !== false) !== (model.canCreateDocumentPacks !== false)) {
         await route();
         return;
       }
@@ -1019,10 +1122,9 @@ setInterval(checkViewAccess, 10000);
 function refreshRegistrationPolicy(){
   return fetch('/api/auth-config',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(config=>{
     constructorApprovalRequired=config?.constructorApprovalRequired!==false;
-    $('script-shop-open').hidden=config?.scriptShop!==true;
     serviceAccess.configure(config);
     syncRegistrationApprovalHint();
-  }).catch(()=>{ $('script-shop-open').hidden=true; });
+  }).catch(()=>{});
 }
 refreshRegistrationPolicy();
 // Allow typing and switching tabs while checking the session. Only submission

@@ -28,8 +28,6 @@ export class ModelAnalysisUI{
     this.section.innerHTML=`<div id="analysis-panel" hidden><p class="analysis-intro">Проверка сохранённой модели в закрытом положении. Замечания можно увидеть красным в рентгене.</p>
       <div id="analysis-quick-edges" class="analysis-quick-edges"><button type="button" class="button secondary" id="analysis-quick-toggle" aria-pressed="false">Показать незакромлённые участки</button><input id="analysis-quick-color" type="color" value="#ed2929" aria-label="Цвет подсветки незакромлённых участков" title="Цвет подсветки"></div>
       <p id="analysis-quick-status" class="control-hint" role="status" hidden></p>
-      <label for="analysis-min-thickness">Кромки: толщина панели от, мм</label><input id="analysis-min-thickness" type="number" min="0" max="100" step="0.5" value="8">
-      <label for="analysis-back-gap">Задник: допустимый зазор, мм</label><input id="analysis-back-gap" type="number" min="0" max="20" step="0.5" value="1">
       <details class="analysis-material-exclusions"><summary>Исключения материалов <span id="analysis-excluded-count"></span></summary>
         <p class="control-hint">Отметьте материалы, для которых не нужно показывать замечания и необлицованные кромки. Пересечения с такими деталями тоже будут скрыты. Детали остаются в расчёте крепежа и задников.</p>
         <p id="analysis-materials-loading" class="control-hint">Список материалов появится после проверки модели.</p>
@@ -53,7 +51,6 @@ export class ModelAnalysisUI{
     document.querySelector('.environment-controls').before(this.section);
     $('analysis-quick-toggle').onclick=()=>this.setQuickEdges(!this.quickEdges);
     $('analysis-quick-color').oninput=()=>{this.unbanded.material.color.set($('analysis-quick-color').value);this.invalidate();};
-    $('analysis-min-thickness').oninput=()=>{if(this.quickEdges)this.updateQuickEdges();};
     $('analysis-run').onclick=()=>this.run();$('analysis-cancel').onclick=()=>this.cancel();
     $('analysis-show').onchange=()=>{if(this.quickEdges&&$('analysis-show').checked)this.setQuickEdges(false);else this.refreshHighlight();};
     for(const direction of Object.keys(edgeDirections))$(`analysis-edge-${direction}`).onchange=()=>{this.selected=null;this.renderResults();};
@@ -86,12 +83,9 @@ export class ModelAnalysisUI{
     $('analysis-quick-status').hidden=!this.quickEdges;
   }
   updateQuickEdges(){
-    const field=$('analysis-min-thickness'),minimum=field.valueAsNumber,status=$('analysis-quick-status');
-    if(!field.value||!Number.isFinite(minimum)||minimum<0||minimum>100){
-      this.unbanded.clear();status.textContent='Укажите толщину от 0 до 100 мм.';this.invalidate();return;
-    }
+    const status=$('analysis-quick-status');
     status.textContent='Проверяем кромки…';
-    this.unbanded.show(this.root,this.visibility,{minimum,excluded:this.excludedMaterials,onProgress:({count,skipped,done})=>{
+    this.unbanded.show(this.root,this.visibility,{minimum:8,excluded:this.excludedMaterials,onProgress:({count,skipped,done})=>{
       status.textContent=(done?'Участков без кромки: ':'Проверяем кромки… Найдено: ')+count+(skipped?'. Панелей без полных данных: '+skipped:'');
     }});
   }
@@ -103,10 +97,6 @@ export class ModelAnalysisUI{
   }
   async run(){
     if(!this.context||this.request)return;
-    const minimum=Number($('analysis-min-thickness').value);
-    if(!Number.isFinite(minimum)||minimum<0||minimum>100||!$('analysis-min-thickness').value){$('analysis-status').textContent='Укажите толщину от 0 до 100 мм.';return;}
-    const backGapTolerance=Number($('analysis-back-gap').value);
-    if(!Number.isFinite(backGapTolerance)||backGapTolerance<0||backGapTolerance>20||!$('analysis-back-gap').value){$('analysis-status').textContent='Укажите допустимый зазор задника от 0 до 20 мм.';return;}
     if(this.quickEdges)this.setQuickEdges(false);
     const context=this.context,controller=new AbortController();this.request=controller;this.result=null;this.selected=null;this.highlight.clear();this.prepare();
     $('analysis-results').hidden=true;this.busy(true);
@@ -115,7 +105,7 @@ export class ModelAnalysisUI{
     progress();const progressTimer=setInterval(progress,1000);
     const timeout=setTimeout(()=>{timedOut=true;controller.abort();},ANALYSIS_CLIENT_TIMEOUT_MS);
     try{
-      const response=await fetch(context.base+'/analysis',{method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,headers:{'Content-Type':'application/json','X-Requested-With':'BazisView'},body:JSON.stringify({revision:context.revision,minEdgeThickness:minimum,backGapTolerance})});
+      const response=await fetch(context.base+'/analysis',{method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,headers:{'Content-Type':'application/json','X-Requested-With':'BazisView'},body:JSON.stringify({revision:context.revision})});
       const result=await readAnalysisResponse(response);
       if(this.request!==controller||this.context!==context)return;
       this.result=result;$('analysis-show').checked=true;
@@ -179,7 +169,7 @@ export class ModelAnalysisUI{
   }
   poseChanged(){if(this.highlight.entries.length){this.highlight.clear();$('analysis-show').checked=false;$('analysis-selection').textContent='Положение модели изменено. Включите подсветку, чтобы вернуться к проверенному закрытому положению.';this.invalidate();}}
   render(renderer,camera){if(this.quickEdges)this.unbanded.render(renderer,camera);else this.highlight.render(renderer,camera);}
-  busy(value){$('analysis-quick-toggle').disabled=value;$('analysis-run').disabled=value;$('analysis-min-thickness').disabled=value;$('analysis-back-gap').disabled=value;$('analysis-excluded-fields').disabled=value;$('analysis-cancel').hidden=!value;this.section.setAttribute('aria-busy',String(value));}
+  busy(value){$('analysis-quick-toggle').disabled=value;$('analysis-run').disabled=value;$('analysis-excluded-fields').disabled=value;$('analysis-cancel').hidden=!value;this.section.setAttribute('aria-busy',String(value));}
   cancel(){if(this.request){const request=this.request;this.request=null;request.abort();this.busy(false);$('analysis-status').textContent='Проверка отменена. Результат не получен.';}}
   reset(){this.cancel();this.quickEdges=false;this.quickAvailable=false;this.visibility=null;this.unbanded.reset();this.updateQuickToggle();this.context=null;this.root=null;this.result=null;this.selected=null;this.materials=[];this.excludedMaterials=new Set();this.exclusionStorageKey=null;$('analysis-material-search').value='';$('analysis-material-storage').textContent='';this.renderMaterials();this.highlight.clear();this.section.hidden=true;$('analysis-panel').hidden=true;$('analysis-results').hidden=true;$('analysis-list').replaceChildren();for(const direction of Object.keys(edgeDirections))$(`analysis-edge-${direction}`).checked=false;$('analysis-status').textContent='Нажмите «Проверить модель».';this.onAvailabilityChange(false);this.invalidate();}
 }

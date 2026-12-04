@@ -116,6 +116,7 @@ export class ViewerLayout {
     plan(environment, motion);
     plan($('#documents-open'), drawings);
     plan($('#documents-block-open'), drawings);
+    plan($('#documents-cutting-open'), drawings);
     plan($('#documents-pack-entries'), drawings);
     plan($('#overall-open'), drawings);
     plan($('.drawing-controls'), drawings);

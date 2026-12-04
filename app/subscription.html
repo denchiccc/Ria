@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="same-origin"><title>Тариф и оплата — МЕБЕЛЬ VIEW</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="./payment-base.css"><link rel="stylesheet" href="./subscription.css"><script type="module" src="./subscription.js?v=20261204-lava-renewal"></script>
+</head><body>
+<header><div class="wrap top"><a class="brand" href="./"><img alt="" src="/favicon.svg" width="32" height="32"><span>МЕБЕЛЬ <span>VIEW</span></span></a><a class="back" href="./app.html#library">← В библиотеку</a></div></header>
+<main class="wrap"><h1>Тариф и оплата</h1>
+<p class="intro">На любой платной подписке «Конструктор» можно загружать сколько угодно новых моделей за оплаченный срок. На бесплатном тарифе новая модель расходует одну загрузку при любом способе добавления — с сайта, из конвертера или через скрипт БАЗИС. Чужую модель по ссылке можно посмотреть и добавить в библиотеку бесплатно даже при нуле загрузок.</p>
+<p id="payment-message" role="status" tabindex="-1">Загружаем условия…</p>
+<div class="status-actions"><a class="primary" href="./app.html?returnTo=%2Fsubscription.html#login" id="payment-login" hidden>Войти в аккаунт</a><button type="button" id="payment-refresh" hidden>Обновить статус</button><a class="primary" id="lava-continue" hidden></a></div>
+<section class="account-box" id="account-summary" hidden aria-label="Ваш доступ"><h2 id="access-mode"></h2><p id="access-next"></p>
+<p id="scripts-included" hidden><span id="script-access-period"></span> <a href="./script-shop.html">Открыть каталог</a></p>
+<p id="checkout-unavailable" hidden>Оформление подписки сейчас недоступно для этого аккаунта.</p></section>
+<section class="account-box" id="payment-method" hidden aria-labelledby="method-title">
+<h2 id="method-title">Способ оплаты</h2><small id="method-test-mode" hidden>Тестовый режим · без списания денег</small>
+<strong id="method-name" tabindex="-1"></strong><p id="renewal-detail"></p>
+<p id="renewal-in-flight" hidden>Платёж за текущее продление уже отправлен в банк. Его статус появится в истории платежей.</p>
+<button type="button" id="renewal-cancel" hidden aria-expanded="false" aria-controls="unlink-confirmation"></button>
+<div id="unlink-confirmation" hidden role="group" aria-labelledby="unlink-question" aria-describedby="unlink-effect">
+  <strong id="unlink-question"></strong>
+  <p id="unlink-effect"></p>
+  <div class="method-actions"><button type="button" id="unlink-keep">Оставить</button><button type="button" id="unlink-confirm">Подтвердить</button></div>
+</div>
+</section>
+<section class="account-box" id="lava-payment-method" hidden aria-labelledby="lava-method-title">
+<h2 id="lava-method-title" tabindex="-1">Подписка Lava.top</h2>
+<p id="lava-renewal-detail"></p>
+<p id="lava-renewal-next" hidden></p>
+<p><a class="lava-cancel-help" href="https://faq.lava.top/article/60619">Как отключить автопродление в Lava.top</a></p>
+<button type="button" id="lava-renewal-cancel" aria-expanded="false" aria-controls="lava-unlink-confirmation">Отключить автопродление Lava.top</button>
+<div id="lava-unlink-confirmation" hidden role="group" aria-labelledby="lava-unlink-question" aria-describedby="lava-unlink-effect">
+  <strong id="lava-unlink-question">Отключить автопродление Lava.top?</strong>
+  <p id="lava-unlink-effect">Доступ сохранится до конца оплаченного срока.</p>
+  <div class="method-actions"><button type="button" id="lava-unlink-keep">Оставить</button><button type="button" id="lava-unlink-confirm">Подтвердить</button></div>
+</div>
+</section>
+<section id="plan-picker" hidden aria-labelledby="plans-title"><h2 id="plans-title">Выберите срок</h2>
+<p>В библиотеке можно одновременно хранить до 50 своих моделей общим объёмом до 1 ГБ. Один файл — до 64 МБ.</p>
+<p class="plan-caption">Поддержите развитие МЕБЕЛЬ VIEW по цене чашки кофе в месяц.</p>
+<div id="plans" role="radiogroup" aria-labelledby="plans-title"></div>
+<div class="checkout-methods">
+<form id="payment-form" aria-labelledby="russian-payment-title"><h3 id="russian-payment-title">Оплата в рублях</h3><label class="checkout-consent" id="renewal-option" hidden><input id="renew" type="checkbox"> <span id="renewal-copy"></span></label>
+<p class="checkout-detail" id="payment-detail"></p><p class="checkout-detail">Оплата через ЮKassa. Электронный чек придёт на почту аккаунта. <a href="./terms.html#subscription">Условия подписки</a></p>
+<button type="submit" id="pay" class="primary">Перейти к оплате</button></form>
+<form id="lava-payment-form" aria-labelledby="lava-payment-title" hidden><h3 id="lava-payment-title">Оплата зарубежной картой</h3>
+<p class="checkout-detail" id="lava-payment-detail">Международная оплата пока недоступна для выбранного срока.</p>
+<div id="lava-renewal-terms" hidden>
+<p class="checkout-detail">Для оформления платежа мы передадим Lava.top электронную почту вашего аккаунта.</p>
+<p class="checkout-detail">Управлять автопродлением можно здесь или в разделе «Мои покупки» на Lava.top. После отключения доступ сохранится до конца оплаченного срока. <a class="lava-cancel-help" href="https://faq.lava.top/article/60619">Инструкция Lava.top</a></p>
+<label class="checkout-consent" for="lava-renew"><input id="lava-renew" type="checkbox" required> <span id="lava-renewal-copy"></span></label>
+</div>
+<button type="submit" id="pay-lava" class="primary" aria-describedby="lava-payment-detail" hidden>Оплатить через Lava.top</button></form>
+</div></section>
+<details class="sketch-allowance"><summary>Как работает бесплатный лимит в «МЕБЕЛЬ VIEW Эскиз»?</summary>
+<p>Бесплатно доступны два новых эскиза. Когда вы загружаете модель для нового эскиза, он автоматически сохраняется в аккаунте и расходует одно сохранение. Каждые 14 дней восстанавливается одно сохранение, максимум — два.</p>
+<p>Если вы сами сохранили пустой эскиз, он уже занял одно сохранение. Добавление в него первой модели и дальнейшие правки бесплатны. Удаление эскиза не возвращает использованное сохранение.</p>
+<p>У эскизов свой лимит. Их сохранение не расходует загрузки моделей и не меняет доступ к платным скриптам.</p>
+<p>С пожизненным доступом можно бессрочно создавать любое количество эскизов.</p>
+</details>
+<section id="payment-history" hidden><h2>История платежей</h2><ul id="payment-orders"></ul></section>
+<section id="billing-updates" hidden><h2>Уведомления</h2><ul id="billing-notices"></ul></section>
+<noscript>Для проверки доступа и оплаты включите JavaScript.</noscript>
+</main><footer class="wrap"><a href="./terms.html#subscription">Условия подписки</a><a href="./legal.html">Реквизиты</a><a href="mailto:h4appy.shuranov@yandex.ru">Написать в поддержку</a></footer></body></html>

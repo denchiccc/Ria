@@ -170,11 +170,11 @@ function clearMark(points,{segments,polygons},gap){
  * already rotated by the planner. x/y locate the blank's TOP-left in page pt;
  * scale is pt/mm. Result points and lineWidth are ready for book.line().
  */
-export function cuttingEdgeMarks(placement,{x=0,y=0,scale=1,grooves,labelBounds=[]}={}){
+export function cuttingEdgeMarks(placement,{x=0,y=0,scale=1,grooves,labelBounds=[],contours}={}){
   const width=placement?.width*scale,height=placement?.height*scale;
   if(![x,y,width,height,scale].every(Number.isFinite)||width<=0||height<=0||scale<=0)return [];
   const pagePoint=point=>[x+point[0]*scale,y+height-point[1]*scale];
-  const paths=cuttingContourPaths(placement,{x,y,scale,clipToBlank:false});
+  const paths=contours??cuttingContourPaths(placement,{x,y,scale,clipToBlank:false});
   const adjustment=placement.sizeAdjustment,adjusted=adjustment&&(adjustment.subtractEdges||adjustment.jointing||adjustment.glueAllowance>0);
   const shift=adjusted?rotatedCuttingOffset(adjustment.offsets,placement.rotation):[0,0];
   // Hole-only fallback data does not define a solid. Parity would incorrectly

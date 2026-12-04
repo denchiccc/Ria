@@ -1,3 +1,4 @@
+import {documentLabel} from './document-locale.js';
 const clean=value=>String(value??'').replace(/\s+/g,' ').trim();
 
 // Notes are source content, never instructions. Retain each native owner even
@@ -25,5 +26,5 @@ export function documentNoteRecords(report,{module='all'}={}){
 }
 
 export function modelNoteOwnerLabel(note){
-  return [note.isModel?'Вся модель':note.ownerName,note.position?'поз. '+note.position:'',note.moduleNumber&&note.moduleNumber!=='—'?`${note.moduleNumber} · ${note.moduleName}`:note.moduleName].filter(Boolean).join(' · ');
+  return [note.isModel?documentLabel('Вся модель'):note.ownerName,note.position?documentLabel('поз. ')+note.position:'',note.moduleNumber&&note.moduleNumber!=='—'?`${note.moduleNumber} · ${note.moduleName}`:note.moduleName].filter(Boolean).join(' · ');
 }

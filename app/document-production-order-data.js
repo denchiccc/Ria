@@ -148,7 +148,7 @@ export function documentProductionOrderData(report,{module='all',stamp={},edgeRe
     for(const instance of record.instances){
       const part=byKey.get(instance.inventoryKey??instance.nativePosition??instance.number)||record.part,dims=part.drawing?.dimensions||part.dimensions||[];
       if(!dims.slice(0,3).every(finite)){warnings.push(`${instance.number}: размеры детали не прочитаны.`);continue;}
-      const settings=cuttingPartSettings(part,{subtractEdges:cutting.subtractEdges===true,jointing:cutting.jointing===true,jointingAllowance:cutting.jointingAllowance},cutting.parts,cutting.materials);
+      const settings=cuttingPartSettings(part,cutting,cutting.parts,cutting.materials);
       const blank=planned.has(part)?{adjustment:planned.get(part)}:documentBlankSize(part,settings);
       const source=blank.adjustment,blankDimensions=source?[source.width,source.height]:[null,null];
       const note=blank.error?.reason||(source?.glueAllowance>0?`На склейку +${source.glueAllowance.toLocaleString('ru')} мм на сторону`:'');

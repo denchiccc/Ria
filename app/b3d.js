@@ -11,6 +11,10 @@ export const MAX_TREE_NODES = 2_000_000;
 export const MAX_RETAINED_TREE_NODES = 500_000;
 const utf8 = new TextDecoder('utf-8');
 const utf16 = new TextDecoder('utf-16le');
+const rotationFields = ['Rx', 'Ry', 'Rz', 'Rw'];
+
+export class UnsupportedB3DError extends Error {}
+export class IncompleteB3DError extends Error {}
 
 export class ProtectedB3DError extends Error {
   constructor() {
@@ -24,7 +28,7 @@ class Reader {
     this.dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     this.p = offset;
   }
-  need(n) { if (n < 0 || this.p + n > this.bytes.length) throw new Error('Файл обрезан или повреждён.'); }
+  need(n) { if (n < 0 || this.p + n > this.bytes.length) throw new IncompleteB3DError('Файл обрезан или повреждён.'); }
   u8() { this.need(1); return this.dv.getUint8(this.p++); }
   u32() { this.need(4); const n = this.dv.getUint32(this.p, true); this.p += 4; return n; }
   i32() { this.need(4); const n = this.dv.getInt32(this.p, true); this.p += 4; return n; }
@@ -49,7 +53,7 @@ function readTree(reader) {
     return utf8.decode(reader.take(n));
   });
   let nodes = 0, retained = 0, rootName;
-  function node(depth, keep = true, parentName = '') {
+  function node(depth, keep = true, parentName = '', owner = null) {
     if (depth > 100 || ++nodes > MAX_TREE_NODES) throw new Error('Модель слишком сложная для этой версии просмотрщика.');
     const id = reader.u32(), count = reader.u32(), type = reader.u8();
     if ((id !== 0xffffffff && id >= names.length) || count > 100000) throw new Error('Неподдерживаемая структура B3D.');
@@ -59,6 +63,8 @@ function readTree(reader) {
     // Read and validate their complete structure, but do not allocate a tree.
     if (rootName === 'Document' && ((depth === 1 && name === 'Undo') || (parentName === 'Params' && name === 'IgnoredErrors'))) keep = false;
     if (keep && ++retained > MAX_RETAINED_TREE_NODES) throw new Error('Модель слишком сложная для этой версии просмотрщика.');
+    const rotationField = owner && parentName === 'Trans' && rotationFields.includes(name);
+    if (rotationField) owner.rotationFields++;
     let value = null;
     if (type === 1 || type === 2) value = type === 2;
     else if (type === 3) value = reader.u8();
@@ -67,18 +73,45 @@ function readTree(reader) {
       // BAZIS 2022 stores an unset calculated hinge angle as NaN. The fitting
       // geometry uses its saved transform and library body, never this field.
       const unsetNaN = rootName === 'Document' && parentName === 'Obj' && name === 'RealLAngle' && type === 5 && count === 0;
-      value = reader.f64(unsetNaN);
+      const rotationComponent = rotationField && type === 5 && count === 0;
+      value = reader.f64(unsetNaN || rotationComponent);
+      if (rotationComponent && value === null) (owner.unsetRotation ??= new Set()).add(name);
     }
     else if (type === 6) { const bytes = reader.take(reader.u32() * 2); if (keep) value = utf16.decode(bytes); }
-    else if (type === 7) { const bytes = reader.take(reader.u32()); if (keep) value = bytes; }
+    else if (type === 7) { const bytes = reader.take(reader.u32()); if (keep || (owner && name === 'Contour')) value = bytes; }
     // Tag 8 is an explicit empty value with no payload, unlike a string/blob
     // carrying a length. Observed in optional constructor fields in BAZIS 10.
     // Its children still follow the same tree encoding as every other tag.
-    else if (type !== 0 && type !== 8) throw new Error(`Неподдерживаемый тип данных B3D: ${type}.`);
+    else if (type !== 0 && type !== 8) throw new UnsupportedB3DError(`Неподдерживаемый тип данных B3D: ${type}.`);
+    // Text annotations inside fittings can have no orientation at all. Collect
+    // the direct fields of the owning Obj so Type can appear after Trans.
+    // Discarded undo copies undergo the same checks without retaining a subtree.
+    const object = rootName === 'Document' && name === 'Obj' ? { rotationFields: 0, transforms: 0 } : null;
+    if (owner && parentName === 'Obj') {
+      if (name === 'Type') owner.type = owner.type === undefined ? value : null;
+      if (name === 'Trans') owner.transforms++;
+      if (name === 'Objs' && count) owner.hasGeometry = true;
+      if (name === 'Contour'){
+        if (owner.contour !== undefined || !(value instanceof Uint8Array) || count) owner.hasGeometry = true;
+        owner.contour = value;
+      }
+      if (name === 'TriData' || name === 'Trajectory' || name === 'BentContour') owner.hasGeometry = true;
+    }
+    const childOwner = object || (name === 'Trans' && parentName === 'Obj' ? owner : null);
     const children = keep ? [] : null;
     for (let i = 0; i < count; i++) {
-      const entry = node(depth + 1, keep, name);
+      const entry = node(depth + 1, keep, name, childOwner);
       if (keep && entry) children.push(entry);
+    }
+    if (object?.unsetRotation) {
+      if (object.type !== 8100 || object.hasGeometry || object.transforms !== 1 ||
+          object.rotationFields !== 4 || object.unsetRotation.size !== 4) {
+        throw new Error('Некорректная координата в файле.');
+      }
+      const contour = object.contour;
+      // A text leaf can store its 2D glyph outlines even without a rotation.
+      // Validate those records, but never use them as a solid or a transform.
+      if (contour && !(contour.length === 4 && contour.every(byte => byte === 0))) readContour(contour);
     }
     return keep ? { name, value, children } : null;
   }
@@ -170,11 +203,11 @@ export function triangles(bytes) {
 const TRAILER_BYTES = [64, 128, 0];
 
 async function unpackDocument(packed, inflate) {
-  if (packed.length < 6) throw new Error('Обрезанный поток модели.');
+  if (packed.length < 6) throw new IncompleteB3DError('Обрезанный поток модели.');
   if (typeof inflate.readStream === 'function') {
     const { data, consumed } = await inflate.readStream(packed, MAX_UNPACKED);
     if (!Number.isInteger(consumed) || consumed < 6 || !TRAILER_BYTES.includes(packed.length - consumed)) {
-      throw new Error('Неизвестное продолжение сжатого потока модели B3D.');
+      throw new UnsupportedB3DError('Неизвестное продолжение сжатого потока модели B3D.');
     }
     return data;
   }
@@ -193,8 +226,9 @@ async function unpackDocument(packed, inflate) {
 export async function parseB3D(input, inflate) {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   if (bytes.length > MAX_FILE) throw new Error('Выберите B3D размером до 64 МБ.');
-  if (bytes.length < 30 || utf8.decode(bytes.subarray(0, 4)) !== 'BZ85') throw new Error('Это не модель БАЗИС в поддерживаемом формате BZ85. Выберите файл .b3d.');
-  if (bytes[4] !== 1 || bytes[5] !== 0 || bytes[6] !== 0 || bytes[7] !== 255) throw new Error('Эта версия контейнера B3D пока не поддерживается.');
+  if (utf8.decode(bytes.subarray(0, 4)) !== 'BZ85') throw new Error('Это не модель БАЗИС в поддерживаемом формате BZ85. Выберите файл .b3d.');
+  if (bytes.length < 30) throw new IncompleteB3DError('Файл обрезан или повреждён.');
+  if (bytes[4] !== 1 || bytes[5] !== 0 || bytes[6] !== 0 || bytes[7] !== 255) throw new UnsupportedB3DError('Эта версия контейнера B3D пока не поддерживается.');
   const headerReader = new Reader(bytes, 9);
   const header = readTree(headerReader);
   if (header.name !== 'Header') throw new Error('Не найден заголовок модели БАЗИС.');
@@ -203,7 +237,7 @@ export async function parseB3D(input, inflate) {
   if (knownPrefix && marker[4] === 3 && (val(child(child(header, 'Protection'), 'Encrypt'), 'FilePassword') || val(child(header, 'Encrypt'), 'Password'))) {
     throw new ProtectedB3DError();
   }
-  if (!knownPrefix || marker[4] !== 1) throw new Error('Эта упаковка модели B3D пока не поддерживается.');
+  if (!knownPrefix || marker[4] !== 1) throw new UnsupportedB3DError('Эта упаковка модели B3D пока не поддерживается.');
   const unpacked = await unpackDocument(bytes.subarray(headerReader.p), inflate);
   if (unpacked.length > MAX_UNPACKED) throw new Error('Распакованная модель превышает 128 МБ.');
   const modelReader = new Reader(unpacked), doc = readTree(modelReader);
@@ -235,7 +269,7 @@ export async function parseB3D(input, inflate) {
   }
   function convert(n) {
     const type = val(n, 'Type'), name = val(n, 'Name', 'Объект'), t = child(n, 'Trans');
-    const out = { id: val(n, 'ID'), name, type, position: xyz(t), rotation: ['Rx', 'Ry', 'Rz', 'Rw'].map((k, i) => val(t, k, i === 3 ? 1 : 0)), color: val(n, 'Color'), children: [] };
+    const out = { id: val(n, 'ID'), name, type, position: xyz(t), rotation: rotationFields.map((k, i) => val(t, k, i === 3 ? 1 : 0)), color: val(n, 'Color'), children: [] };
     const joint = type===1005 ? child(n,'JointData') : null;
     if (joint?.value?.length || joint?.children.length) out.jointScheme=true;
     Object.assign(out,readNativeNotes(child(child(n,'Params'),'ObjectNotes')));
@@ -300,8 +334,10 @@ export async function parseB3D(input, inflate) {
         if(plastics.length)out.plastics=plastics.map(p=>({material:val(p,'Mat',''),thickness:val(p,'Thick',0),side:val(p,'Side',0),textureDirection:val(p,'TexDir',0),textureAngle:val(p,'TexAngle',val(p,'TexDir',0)===1?Math.PI/2:0)}));
         for(const plastic of out.plastics||[])materialNames.add(plastic.material);
         out.butts = (child(n, 'Butts')?.children || []).map(b => {
-          const width=val(b,'Width');
-          return {material:val(b,'Mat',''),element:val(b,'Elem',-1),thickness:val(b,'Thick',0),clip:val(b,'Clip',false),...(Number.isFinite(width)&&width>0?{width}:{})};
+          const width=val(b,'Width'),clip=val(b,'Clip'),allowance=val(b,'Allowance');
+          return {material:val(b,'Mat',''),element:val(b,'Elem',-1),thickness:val(b,'Thick',0),
+            ...([false,true,0,1].includes(clip)?{clip:Boolean(clip)}:{}),
+            ...(Number.isFinite(allowance)?{allowance}:{}),...(Number.isFinite(width)&&width>0?{width}:{})};
         });
         out.butts.forEach(b => materialNames.add(b.material)); stats.edges += out.butts.length;
         // Cut section Y is an absolute panel-local Z (e.g. 8..16 for a face-A

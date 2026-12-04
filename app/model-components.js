@@ -1,10 +1,7 @@
 import { contourBounds } from './panel-area.js';
 import { isDrillingType } from './fastener-types.js';
-
-export const COMPONENT_CATEGORIES = [
-  ['hardware','Фурнитура'], ['fasteners','Крепёж'], ['panels','Панели'],
-  ['profiles','Профили'], ['objects','3D-объекты'], ['review','Уточнить'],
-];
+import { COMPONENT_CATEGORIES } from './component-fields.js';
+export { COMPONENT_CATEGORIES };
 const labels = Object.fromEntries(COMPONENT_CATEGORIES);
 const clean = value => String(value || '').replace(/\s+/g,' ').trim();
 export function componentName(value) {
@@ -117,8 +114,8 @@ export function withManualComponents(report,manualItems=[]){
   for(const row of items){const units=totalsByUnit[row.category];units[row.unit]=Math.round(((units[row.unit]||0)+row.quantity)*1000)/1000;}
   return {...report,items,totalsByUnit};
 }
-export function filterComponents(items,{query='',category='all'}={}) {
+export function filterComponents(items,{query='',category='all',groupLabel=label=>label}={}) {
   const words=clean(query).toLocaleLowerCase('ru').split(' ').filter(Boolean);
   return items.filter(row=>(category==='all'||row.category===category)&&words.every(word=>
-    [row.name,row.code,row.material,row.group,labels[row.category],row.dimensions?.join(' ')].join(' ').toLocaleLowerCase('ru').includes(word)));
+    [row.name,row.code,row.material,row.group,labels[row.category],groupLabel(row.group),groupLabel(labels[row.category]),row.dimensions?.join(' ')].join(' ').toLocaleLowerCase('ru').includes(word)));
 }

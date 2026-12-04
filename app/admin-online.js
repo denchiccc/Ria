@@ -27,7 +27,7 @@ export async function refreshOnline(){
       where.append(node('span',PRESENCE_PAGES[user.page]||'На сайте'),node('small',seconds<45?'Только что':'Менее 2 минут назад'));
       row.append(who,where);return row;
     });
-    $('admin-online-users').replaceChildren(...rows);
+    $('admin-online-users').replaceChildren(...rows);
     onActivity(data.users);
     $('admin-online-empty').hidden=rows.length>0;
     $('admin-online-status').textContent=`Обновлено в ${new Date(data.generatedAt).toLocaleTimeString('ru-RU')}`;

@@ -1,3 +1,4 @@
+import {documentLabel,documentMessage} from './document-locale.js';
 import {specialPanelKind} from './document-panel-kinds.js';
 
 const clean=value=>String(value??'').replace(/\s+/gu,' ').trim();
@@ -16,7 +17,7 @@ export function documentModuleSequence(report,modules=report.modules||[]){
   return modules.map((module,index)=>({module,index})).sort((a,b)=>Number(a.module.node===report.root)-Number(b.module.node===report.root)||(serviceOrder[documentModuleServiceKind(a.module)]||0)-(serviceOrder[documentModuleServiceKind(b.module)]||0)||(native.get(a.module.node)??Infinity)-(native.get(b.module.node)??Infinity)||a.index-b.index).map(item=>item.module);
 }
 
-export const documentModuleLabel=module=>[clean(module?.number),clean(module?.name)].filter(Boolean).join(' · ')||'Детали вне модулей';
+export const documentModuleLabel=module=>[clean(module?.number),clean(module?.name)].filter(Boolean).join(' · ')||documentLabel('Детали вне модулей');
 
 /** Strictly identical parts stay one manufacturing record. Its first module
  * determines the print section; every occurrence retains its own module,
@@ -36,5 +37,5 @@ export function orderPartDrawingRecords(report,records){
 
 export function partModuleLines(record){
   const members=record.moduleMemberships||[{number:record.moduleNumber,name:record.moduleName||record.part?.module?.name||record.frame?.moduleName,quantity:record.quantity||1,numbers:record.numbers||[record.number]}];
-  return members.map(module=>`Модуль: ${documentModuleLabel(module)}${(record.quantity||1)>1?` · ${(module.numbers||[]).join(', ')} · ${module.quantity} шт.`:''}`);
+  return members.map(module=>documentMessage`Модуль: ${documentModuleLabel(module)}${(record.quantity||1)>1?documentMessage` · ${(module.numbers||[]).join(', ')} · ${module.quantity} шт.`:''}`);
 }

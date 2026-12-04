@@ -158,6 +158,9 @@ function walkInventory(root,rooms,{part,hardware,fittings}){
   function visit(node){
     const {userData}=node;
     if(rooms.has(node)||isDrawingFloor(node)||['helper','dimension','selection-highlight'].includes(userData.category))return;
+    if(userData.type===4002&&/^axis$/iu.test(node.name.trim())&&
+      /^(?:анимация|animation)$/iu.test(node.parent?.name?.trim()??'')&&
+      !userData.drawing?.material&&userData.drawing?.dimensions?.[2]===0)return;
     if(node.isGroup&&(hardwareType(node)||fittings?.has(node))){hardware?.(node);return;}
     if(userData.category==='object')return;
     if(node.isGroup&&userData.category==='part'&&part(node)===false)return;
@@ -273,10 +276,11 @@ export function documentData(root,{rooms=new Set(),includeRooms=false,manual=[],
 // This detached graph never inherits hidden panels, explosion, batches, or
 // selection overlays. It borrows geometry; disposing it must not dispose source.
 export function documentScene(report,module=null,{exploded=false}={}){
-  const root=new THREE.Group(),parts=(module?module.parts:report.parts).filter(p=>!isDrawingFloor(p.node)),hardware=(module?module.hardware:report.hardware).filter(p=>!isDrawingFloor(p.node)),markers=[];
+  const root=new THREE.Group(),parts=(module?module.parts:report.parts).filter(p=>!isDrawingFloor(p.node)),hardware=(module?module.hardware:report.hardware).filter(p=>!isDrawingFloor(p.node)),markers=[],partDrawings=new WeakMap();
   const bounds=new THREE.Box3();parts.filter(p=>!isGolaPart(p)).forEach(p=>bounds.union(p.bounds));
   const plan=exploded?createExplosionPlan(report.root,{rooms:report.rooms}):null;
   const records=new Set([...parts,...hardware].map(r=>r.node));
+  const partRecords=new Set(parts);
   function copy(source,parent,inverse,owner){
     if(isDrawingFloor(source))return;
     if(source!==owner&&records.has(source))return;
@@ -289,6 +293,8 @@ export function documentScene(report,module=null,{exploded=false}={}){
   for(const record of [...parts,...hardware]){
     if(isDrawingFloor(record.node))continue;
     const group=new THREE.Group(),origin=originalWorldMatrix(record.node);origin.decompose(group.position,group.quaternion,group.scale);
+    group.userData.assemblyKind=partRecords.has(record)?'panel':'hardware';
+    if(record.drawing?.holes?.length)partDrawings.set(group,record.drawing);
     copy(record.node,group,origin.clone().invert(),record.node);root.add(group);
     if(plan)group.position.add(plan.deltaFor(record.node));root.updateMatrixWorld(true);
     if(record.number){const box=new THREE.Box3().setFromObject(group);markers.push({label:record.displayNumber||record.number,partNodeId:record.node.id,inventoryKey:record.inventoryKey,point:box.getCenter(new THREE.Vector3()),original:record.bounds.getCenter(new THREE.Vector3())});}
@@ -296,5 +302,5 @@ export function documentScene(report,module=null,{exploded=false}={}){
   if(!module&&report.includeRooms)appendDrawingRooms(root,report.roomObjects);
   root.updateMatrixWorld(true);
   const visualBounds=new THREE.Box3().setFromObject(root);
-  return {root,bounds,visualBounds,markers,dispose(){root.clear();}};
+  return {root,bounds,visualBounds,markers,partDrawings,dispose(){root.clear();}};
 }

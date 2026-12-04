@@ -49,7 +49,9 @@ export class CuttingPartPicker {
     const byNode=new Map(parts.map(part=>[part.node,part]));
     const keys=[...new Set(selectedKeys)].filter(key=>byKey.has(key));
     return new Promise(resolve=>{
-      this.session={byKey,byNode,keys,history:[],minimum,canSelect,resolve,hint:hint||'Нажмите на нужные детали. Повторное нажатие снимает выбор.'};
+      // A reopened selection can be undone in reverse order before any new clicks.
+      const history=keys.map(key=>({key,index:-1}));
+      this.session={byKey,byNode,keys,history,minimum,canSelect,resolve,hint:hint||'Нажмите на нужные детали. Повторное нажатие снимает выбор.'};
       this.title.textContent=title;
       this.tools.hidden=false;
       this.viewport.classList.add('cutting-picking');

@@ -11,6 +11,7 @@
 .cutting-pick-summary span{color:var(--muted);font-size:13px;white-space:nowrap}
 .cutting-pick-actions{display:flex;align-items:center;gap:8px}
 .cutting-pick-actions .button{min-height:44px}
+.cutting-pick-actions .button:disabled{cursor:not-allowed}
 .cutting-pick-actions [data-undo]{width:44px;padding:0;justify-content:center}
 .cutting-pick-actions [data-undo] svg{width:20px;height:20px}
 .cutting-pick-note{grid-column:1/-1;margin:0;color:var(--muted);font-size:13px;line-height:1.4;overflow-wrap:anywhere}

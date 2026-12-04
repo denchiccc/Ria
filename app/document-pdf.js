@@ -1,3 +1,4 @@
+import {documentLabel} from './document-locale.js';
 import {PAGE_WIDTH,PAGE_HEIGHT} from './document-pages.js';
 let resources;
 async function dependencies(){
@@ -33,7 +34,7 @@ export async function documentPDF(pages,title,{onProgress=()=>{},cancelled=()=>f
     const font=await loadCuttingFont();
     check();pdf.addFileToVFS('OpenSans-Regular.ttf',font);pdf.addFont('OpenSans-Regular.ttf','OpenSans','normal');
   }
-  pdf.setProperties({title,author:'МЕБЕЛЬ VIEW',subject:'Чертежи, состав модулей и спецификация фурнитуры'});
+  pdf.setProperties({title,author:documentLabel('МЕБЕЛЬ VIEW'),subject:documentLabel('Чертежи, состав модулей и спецификация фурнитуры')});
   const images=new Map(),forms=new Map();let deadline=now()+12,operations=0;
   const pause=async()=>{await yieldControl();check();deadline=now()+12;};
   const draw=item=>{

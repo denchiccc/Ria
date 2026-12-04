@@ -4,7 +4,7 @@
 export function authReturnTarget(location) {
   if (location?.pathname !== '/app.html') return null;
   const values = new URLSearchParams(location.search || '').getAll('returnTo');
-  return values.length === 1 && ['/converter/','/subscription.html','/script-shop.html'].includes(values[0]) ? values[0] : null;
+  return values.length === 1 && ['/converter/','/sketch/index.html','/subscription.html','/script-shop.html','/account.html'].includes(values[0]) ? values[0] : null;
 }
 
 export function createAuthReturn({location = globalThis.location, history = globalThis.history} = {}) {
